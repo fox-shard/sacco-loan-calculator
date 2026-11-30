@@ -25,6 +25,7 @@ const run = (fields) => calculate({
   shareCapital: null,
   basic: null,
   netPay: null,
+  shortTermAllowances: null,
   ...fields,
 });
 
@@ -193,6 +194,30 @@ test('a top-up adds the old deduction back before the 1/3 rule', () => {
   close(withOld.payslip.variance, 7000);
   assert.equal(without.payslip.within, false);
   assert.equal(withOld.payslip.within, true);
+});
+
+test('short-term allowances are taken off the net pay before the 1/3 rule', () => {
+  const base = { amount: 300000, months: 36, basic: 60000, netPay: 35000 };
+  const without = run(base).payslip;
+  const withAllowances = run({ ...base, shortTermAllowances: 5000 }).payslip;
+  close(without.variance, 15000);
+  close(withAllowances.adjustedNetPay, 30000);
+  close(withAllowances.variance, 10000);
+  // 10,067.71 a month fitted in 15,000 but not in 10,000.
+  assert.equal(without.within, true);
+  assert.equal(withAllowances.within, false);
+  close(withAllowances.netPayAfter, 30000 - 10067.708333333334);
+  assert.match(run({ ...base, shortTermAllowances: 40000 }).errors.shortTermAllowances, /more than the net pay/);
+  assert.match(run({ ...base, shortTermAllowances: -1 }).errors.shortTermAllowances, /0 or more/);
+});
+
+test('a top-up: net pay less allowances, plus the previous loan deduction, less the new deduction', () => {
+  const result = run({ product: 'topup', amount: 120000, months: 36, oldBalance: 65208, oldDeduction: 4000, basic: 45000, netPay: 18000, shortTermAllowances: 2000 });
+  const { payslip, loan } = result;
+  close(payslip.adjustedNetPay, 18000 - 2000 + 4000);
+  close(payslip.variance, 20000 - 15000);
+  close(payslip.netPayAfter, 20000 - loan.monthly);
+  assert.equal(payslip.within, true);
 });
 
 test('the verdict asks for what is missing', () => {

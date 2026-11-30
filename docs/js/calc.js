@@ -133,6 +133,13 @@ function validate(product, input) {
     errors.basic = Number.isFinite(input.basic) ? 'Enter a basic salary above 0.' : DIGITS;
   }
   if (input.netPay != null && numberError(input.netPay)) errors.netPay = numberError(input.netPay);
+
+  if (input.shortTermAllowances != null) {
+    if (numberError(input.shortTermAllowances)) errors.shortTermAllowances = numberError(input.shortTermAllowances);
+    else if (Number.isFinite(input.netPay) && input.shortTermAllowances > input.netPay) {
+      errors.shortTermAllowances = "Short-term allowances can't be more than the net pay.";
+    }
+  }
   return errors;
 }
 
@@ -173,22 +180,27 @@ function sharesCheck(product, input, errors, loan) {
 }
 
 function payslipCheck(product, input, errors, loan) {
-  if (input.basic == null || input.netPay == null || errors.basic || errors.netPay || errors.oldDeduction) {
+  if (input.basic == null || input.netPay == null || errors.basic || errors.netPay || errors.oldDeduction || errors.shortTermAllowances) {
     return { status: 'missing', payslip: null };
   }
   const third = input.basic * RULES.netPayFloor;
-  // A top-up replaces the old loan, so its deduction stops and that pay is free again.
+  // Short-term allowances inside the net pay will end, so they are taken off.
+  const allowances = input.shortTermAllowances ?? 0;
+  // A top-up replaces the old loan, so its deduction stops and that pay is added back.
   const freed = product.topUp ? (input.oldDeduction ?? 0) : 0;
-  const variance = input.netPay + freed - third;
+  const adjustedNetPay = input.netPay - allowances + freed;
+  const variance = adjustedNetPay - third;
   const within = loan.monthly <= variance + EPS;
   const payslip = {
     basic: input.basic,
     third,
     netPay: input.netPay,
+    allowances,
     freed,
+    adjustedNetPay,
     variance,
     deduction: loan.monthly,
-    netPayAfter: input.netPay + freed - loan.monthly,
+    netPayAfter: adjustedNetPay - loan.monthly,
     within,
     serviceable: largestLoanFor(product, variance, loan.months),
   };
@@ -242,7 +254,7 @@ function verdictFor(result) {
 
 /**
  * Works out a loan from the form's numbers (null for an empty field, NaN for text that is not a number).
- * input: { product, amount, months, oldBalance, oldDeduction, shares, otherLoans, shareCapital, basic, netPay }
+ * input: { product, amount, months, oldBalance, oldDeduction, shares, otherLoans, shareCapital, basic, netPay, shortTermAllowances }
  */
 export function calculate(input) {
   const product = productById(input.product);

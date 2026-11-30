@@ -69,14 +69,6 @@
                 </div>
                 <p class="error" id="oldBalance-error" hidden></p>
               </div>
-              <div class="field" data-topup hidden>
-                <label for="oldDeduction">Its monthly deduction now</label>
-                <p class="hint" id="oldDeduction-hint">Optional. It stops when the top-up starts.</p>
-                <div class="input-wrap" data-prefix="KSh">
-                  <input id="oldDeduction" name="oldDeduction" inputmode="decimal" aria-describedby="oldDeduction-hint oldDeduction-error">
-                </div>
-                <p class="error" id="oldDeduction-error" hidden></p>
-              </div>
             </div>
           </fieldset>
 
@@ -128,6 +120,22 @@
                   <input id="netPay" name="netPay" inputmode="decimal" aria-describedby="netPay-hint netPay-error">
                 </div>
                 <p class="error" id="netPay-error" hidden></p>
+              </div>
+              <div class="field">
+                <label for="shortTermAllowances">Short-term allowances</label>
+                <p class="hint" id="shortTermAllowances-hint">Optional. Temporary pay in the net pay, like overtime. It is taken off.</p>
+                <div class="input-wrap" data-prefix="KSh">
+                  <input id="shortTermAllowances" name="shortTermAllowances" inputmode="decimal" aria-describedby="shortTermAllowances-hint shortTermAllowances-error">
+                </div>
+                <p class="error" id="shortTermAllowances-error" hidden></p>
+              </div>
+              <div class="field" data-topup hidden>
+                <label for="oldDeduction">Previous loan deduction</label>
+                <p class="hint" id="oldDeduction-hint">Optional. The old loan's deduction on the payslip. It is added back.</p>
+                <div class="input-wrap" data-prefix="KSh">
+                  <input id="oldDeduction" name="oldDeduction" inputmode="decimal" aria-describedby="oldDeduction-hint oldDeduction-error">
+                </div>
+                <p class="error" id="oldDeduction-error" hidden></p>
               </div>
             </div>
           </fieldset>

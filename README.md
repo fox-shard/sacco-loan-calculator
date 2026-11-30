@@ -22,7 +22,7 @@ The arithmetic follows the SACCO's own loan spreadsheet. All 231 loan rows in th
 - **Insurance:** amount × (5.03 × months + 21.15) ÷ 6,000. **Processing fee:** 0.5% of the amount. Both come off what the member receives, on normal, educational, emergency and top-up loans; product loans and salary advances have neither.
 - **Top-up:** the new loan clears the old balance. Interest is on the whole new loan; insurance and the processing fee are on the amount added only.
 - **3 × shares:** all loans together, the new one included, may be up to 3 × shares. When shares fall short, a share boost buys the missing shares out of the loan, plus any shortfall in share capital below the KSh 10,000 minimum, with 10% interest on the whole boost. Product loans and salary advances skip this check.
-- **1/3 rule:** after the new deduction, net pay must stay above 1/3 of basic salary. Variance = net pay − 1/3 of basic; the loan is within variance when its deduction fits. Loan serviceable = the largest loan whose deduction fits. For a top-up, the old loan's deduction is added back, because the top-up replaces it.
+- **1/3 rule:** after the new deduction, net pay must stay above 1/3 of basic salary. The net pay counted is the payslip's net pay less short-term allowances (temporary pay such as overtime) and, for a top-up, plus the previous loan's deduction, which stops. Variance = that net pay − 1/3 of basic; the loan is within variance when its deduction fits, and the new net pay is that net pay less the new deduction. Loan serviceable = the largest loan whose deduction fits.
 
 ## Changing a rate
 

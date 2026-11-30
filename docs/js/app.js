@@ -13,11 +13,11 @@ import {
   schedule,
 } from './calc.js';
 
-const FIELDS = ['amount', 'months', 'oldBalance', 'oldDeduction', 'shares', 'otherLoans', 'shareCapital', 'basic', 'netPay'];
+const FIELDS = ['amount', 'months', 'oldBalance', 'oldDeduction', 'shares', 'otherLoans', 'shareCapital', 'basic', 'netPay', 'shortTermAllowances'];
 // Short names keep shared links tidy.
 const LINK_KEYS = {
   amount: 'a', months: 'm', oldBalance: 'ob', oldDeduction: 'od', shares: 's',
-  otherLoans: 'ol', shareCapital: 'cp', basic: 'b', netPay: 'np',
+  otherLoans: 'ol', shareCapital: 'cp', basic: 'b', netPay: 'np', shortTermAllowances: 'sa',
 };
 
 const $ = (id) => document.getElementById(id);
@@ -197,9 +197,12 @@ function renderSheet(result) {
     ['Basic salary', p ? amt(p.basic) : null],
     ['1/3 of basic', p ? amt(p.third) : null],
     ['Net pay now', p ? amt(p.netPay) : null],
-    p && p.freed > 0.005 && ['Old deduction that stops', amt(p.freed)],
+    p && p.allowances > 0.005 && ['Less short-term allowances', amt(-p.allowances)],
+    p && p.freed > 0.005 && ['Add previous loan deduction', amt(p.freed)],
+    p && (p.allowances > 0.005 || p.freed > 0.005) && ['Adjusted net pay', amt(p.adjustedNetPay)],
     ['Variance (net pay − 1/3 basic)', p ? amt(p.variance) : null, { tone: p && p.variance < 0 ? 'fail' : undefined }],
     ['This loan\'s deduction', has ? amt(loan.monthly) : null],
+    ['New net pay', p ? amt(p.netPayAfter) : null, { tone: p ? (p.within ? 'ok' : 'fail') : undefined }],
     ['Loan within variance', p ? (p.within ? 'Yes' : 'No') : null, { tone: p ? (p.within ? 'ok' : 'fail') : undefined }],
     [has ? `Loan serviceable over ${monthsText(loan.months)}` : 'Loan serviceable', p ? amt(p.serviceable, 0) : null],
   ]);

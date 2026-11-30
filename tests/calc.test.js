@@ -22,7 +22,7 @@ const run = (fields) => calculate({
   oldDeduction: null,
   shares: null,
   otherLoans: null,
-  shareCapitalOwed: null,
+  shareCapital: null,
   basic: null,
   netPay: null,
   ...fields,
@@ -52,8 +52,9 @@ test('more spreadsheet rows: 150,000 over 12 and 312,890 over 36', () => {
   close(long.processingFee, 1564.45);
 });
 
-test('the share boost example: 150,000 with no shares and 6,000 share capital owed', () => {
-  const result = run({ amount: 150000, months: 36, shares: 0, otherLoans: 0, shareCapitalOwed: 6000 });
+test('the share boost example: 150,000 with no shares and 4,000 of the 10,000 share capital paid', () => {
+  const result = run({ amount: 150000, months: 36, shares: 0, otherLoans: 0, shareCapital: 4000 });
+  close(result.shares.capitalOwed, 6000, 'share capital deficit');
   close(result.loan.payout, 144194.25, 'take-home amount');
   close(result.shares.required, 50000, 'shares required');
   close(result.shares.boostBase, 56000, 'deficit');
@@ -61,6 +62,20 @@ test('the share boost example: 150,000 with no shares and 6,000 share capital ow
   close(result.shares.boost, 61600, 'total to boost with');
   close(result.netTakeHome, 82594.25, 'net take home');
   assert.equal(result.sharesStatus, 'boost');
+});
+
+test('share capital: the minimum is 10,000, and empty means paid up', () => {
+  const base = { amount: 200000, months: 36, shares: 100000, otherLoans: 50000 };
+  close(run({ ...base, shareCapital: 10000 }).shares.capitalOwed, 0);
+  close(run({ ...base, shareCapital: 15000 }).shares.capitalOwed, 0);
+  close(run({ ...base }).shares.capitalOwed, 0);
+  const short = run({ ...base, shareCapital: 7500 });
+  close(short.shares.capitalOwed, 2500);
+  // Deposits are enough, so the boost is only the share capital shortfall, with 10% interest.
+  close(short.shares.shortfall, 0);
+  close(short.shares.boost, 2750);
+  assert.equal(short.sharesStatus, 'boost');
+  assert.match(run({ ...base, shareCapital: -1 }).errors.shareCapital, /0 or more/);
 });
 
 test('no boost when shares cover 3 × all loans', () => {
@@ -114,6 +129,9 @@ test('product loans are 15% a year straight line and skip the shares check', () 
   const result = run({ product: 'product', amount: 100000, months: 12, shares: 0, otherLoans: 900000 });
   close(result.loan.interest, 15000);
   close(result.loan.monthly, 115000 / 12);
+  close(result.loan.insurance, 0, 'no insurance');
+  close(result.loan.processingFee, 0, 'no processing fee');
+  close(result.netTakeHome, 100000, 'the whole amount is paid out');
   assert.equal(result.sharesStatus, 'skipped');
   assert.equal(result.shares, null);
   assert.equal(describeRate(productById('product')), '15% a year (1.25% a month), straight line');
@@ -125,7 +143,17 @@ test('a salary advance charges 10% a month, straight line', () => {
   close(threeMonths.interest, 6000);
   close(threeMonths.monthly, 26000 / 3);
   assert.equal(describeRate(productById('advance')), '10% a month, straight line');
-  assert.equal(run({ product: 'advance', amount: 20000, months: 1, shares: 0 }).sharesStatus, 'skipped');
+  const advance = run({ product: 'advance', amount: 20000, months: 1, shares: 0 });
+  assert.equal(advance.sharesStatus, 'skipped');
+  close(advance.loan.insurance + advance.loan.processingFee, 0, 'no insurance or processing fee');
+  close(advance.netTakeHome, 20000);
+});
+
+test('insurance and the processing fee are on normal, educational, emergency and top-up loans only', () => {
+  for (const product of PRODUCTS) {
+    const { loan } = run({ product: product.id, amount: 100000, months: 12, oldBalance: 0 });
+    assert.equal(loan.insurance > 0 && loan.processingFee > 0, ['normal', 'education', 'emergency', 'topup'].includes(product.id), product.id);
+  }
 });
 
 test('the largest salary advance a payslip allows counts 10% for every month', () => {

@@ -1,6 +1,6 @@
 # SACCO loan calculator
 
-A free, one-page loan calculator for SACCO members and credit committees. It works out the monthly deduction, insurance, processing fee and what the member receives. It also checks the 3 × shares rule, with the share boost, and the payslip 1/3 rule. A print view lays the result out like the eligibility section of the loan form, with space for the committee's decision.
+A free, one-page loan calculator for SACCO members and credit committees. It works out the monthly deduction, insurance, processing fee and what the member receives. It also checks the 3 × shares rule, with the share boost, and the payslip 1/3 rule. A print view lays the result out like the eligibility section of the loan form, with space for the committee's decision, and the month-by-month schedule opens in its own window and prints on its own.
 
 **Live:** https://fox-shard.github.io/sacco-loan-calculator/
 
@@ -8,28 +8,21 @@ The arithmetic follows the SACCO's own loan spreadsheet. All 231 loan rows in th
 
 ## Loan products
 
-| Product | Interest | Shares check |
-|---|---|---|
-| Normal loan, Educational loan, Emergency loan | 13.5% a year on the reducing balance | Yes |
-| Top-up loan | 13.5% a year on the reducing balance, on the whole new loan | Yes |
-| Product loan | 15% a year (1.25% a month), straight line | No |
-| Salary advance | 10% a month, straight line | No |
+| Product | Interest | Insurance and processing fee | Shares check |
+|---|---|---|---|
+| Normal loan, Educational loan, Emergency loan | 13.5% a year on the reducing balance | Yes | Yes |
+| Top-up loan | 13.5% a year on the reducing balance, on the whole new loan | On the amount added | Yes |
+| Product loan | 15% a year (1.25% a month), straight line | No | No |
+| Salary advance | 10% a month, straight line | No | No |
 
 ## Rules
 
 - **Reducing balance:** interest for the whole loan = amount × 1.125% × (months + 1) ÷ 2, spread evenly, so the deduction is the same every month: (amount + interest) ÷ months.
 - **Straight line:** interest = amount × monthly rate × months: 1.25% for product loans, 10% for salary advances.
-- **Insurance:** amount × (5.03 × months + 21.15) ÷ 6,000. **Processing fee:** 0.5% of the amount. Both come off what the member receives.
+- **Insurance:** amount × (5.03 × months + 21.15) ÷ 6,000. **Processing fee:** 0.5% of the amount. Both come off what the member receives, on normal, educational, emergency and top-up loans; product loans and salary advances have neither.
 - **Top-up:** the new loan clears the old balance. Interest is on the whole new loan; insurance and the processing fee are on the amount added only.
-- **3 × shares:** all loans together, the new one included, may be up to 3 × shares. When shares fall short, a share boost buys the missing shares out of the loan, plus any share capital still owed, with 10% interest. Product loans and salary advances skip this check.
+- **3 × shares:** all loans together, the new one included, may be up to 3 × shares. When shares fall short, a share boost buys the missing shares out of the loan, plus any shortfall in share capital below the KSh 10,000 minimum, with 10% interest on the whole boost. Product loans and salary advances skip this check.
 - **1/3 rule:** after the new deduction, net pay must stay above 1/3 of basic salary. Variance = net pay − 1/3 of basic; the loan is within variance when its deduction fits. Loan serviceable = the largest loan whose deduction fits. For a top-up, the old loan's deduction is added back, because the top-up replaces it.
-
-### Assumptions to confirm with the SACCO
-
-- Insurance and the processing fee apply to every product, as the spreadsheet charges them on every loan.
-- The 10% boost interest also applies to share capital still owed, as in the spreadsheet.
-
-Each is one line in [`docs/js/rates.js`](docs/js/rates.js) or [`docs/js/calc.js`](docs/js/calc.js).
 
 ## Changing a rate
 

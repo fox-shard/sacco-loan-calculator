@@ -13,11 +13,11 @@ import {
   schedule,
 } from './calc.js';
 
-const FIELDS = ['amount', 'months', 'oldBalance', 'oldDeduction', 'shares', 'otherLoans', 'shareCapitalOwed', 'basic', 'netPay'];
+const FIELDS = ['amount', 'months', 'oldBalance', 'oldDeduction', 'shares', 'otherLoans', 'shareCapital', 'basic', 'netPay'];
 // Short names keep shared links tidy.
 const LINK_KEYS = {
   amount: 'a', months: 'm', oldBalance: 'ob', oldDeduction: 'od', shares: 's',
-  otherLoans: 'ol', shareCapitalOwed: 'sc', basic: 'b', netPay: 'np',
+  otherLoans: 'ol', shareCapital: 'cp', basic: 'b', netPay: 'np',
 };
 
 const $ = (id) => document.getElementById(id);
@@ -157,12 +157,13 @@ function renderSheet(result) {
   ]);
 
   const boost = shares && shares.boost > 0.005 ? shares.boost : 0;
+  setNote('note-payout', product.fees ? '' : `${product.name}s have no insurance or processing fee.`);
   fillLines('lines-payout', [
     [product.topUp ? 'New loan' : 'Amount', has ? amt(loan.amount) : null],
     product.topUp && ['Clears the old balance', has ? amt(-loan.oldBalance) : null],
     product.topUp && ['Amount added', has ? amt(loan.added) : null],
-    [`Insurance`, has ? amt(-loan.insurance) : null],
-    [`Processing fee (${percent(RULES.processingFeeRate)})`, has ? amt(-loan.processingFee) : null],
+    product.fees && ['Insurance', has ? amt(-loan.insurance) : null],
+    product.fees && [`Processing fee (${percent(RULES.processingFeeRate)})`, has ? amt(-loan.processingFee) : null],
     boost && ['Share boost', amt(-boost)],
     ['You receive', has ? money(result.netTakeHome) : null, { total: true, tone: has && result.netTakeHome < 0 ? 'fail' : undefined }],
   ]);
@@ -180,7 +181,8 @@ function renderSheet(result) {
       [product.topUp ? 'New loan requested' : 'Amount requested', has ? amt(loan.amount) : null],
       ['New total', s ? amt(s.newTotal) : null],
       s && s.shortfall > 0.005 && ['Shares short by', amt(s.shortfall)],
-      s && s.capitalOwed > 0.005 && ['Share capital owed', amt(s.capitalOwed)],
+      s && s.capitalPaid != null && ['Share capital paid', amt(s.capitalPaid)],
+      s && s.capitalOwed > 0.005 && [`Share capital short of ${amt(RULES.minShareCapital, 0)}`, amt(s.capitalOwed)],
       s && boost && [`Boost interest (${percent(RULES.boostInterestRate)})`, amt(s.boostInterest)],
       s && boost
         ? ['Share boost', amt(s.boost), { tone: result.sharesStatus === 'fail' ? 'fail' : 'boost' }]
@@ -205,22 +207,49 @@ function renderSheet(result) {
   renderSchedule(result);
 }
 
+/* ---------- month-by-month schedule, in its own window ---------- */
+
+const scheduleDialog = $('schedule-dialog');
+
 function renderSchedule(result) {
-  const details = $('schedule');
-  const body = $('schedule-body');
-  if (!details.open) return;
-  if (!result?.loan) {
+  if (!scheduleDialog.open) return;
+  const loan = result?.loan;
+  $('schedule-print').disabled = !loan;
+  if (!loan) {
+    $('schedule-summary').textContent = '';
     const cell = el('td', 'schedule-empty', 'Enter the amount and the months first.');
     cell.colSpan = 5;
-    body.replaceChildren(el('tr', '', cell));
+    $('schedule-body').replaceChildren(el('tr', '', cell));
+    $('schedule-foot').replaceChildren();
     return;
   }
-  body.replaceChildren(...schedule(result.loan).map((row) => el('tr', '',
+  const { product } = result;
+  $('schedule-summary').textContent = `${product.name}, ${describeRate(product)}: ${money(loan.amount, 0)} over ${monthsText(loan.months)}. Each month ${money(loan.monthly)}: principal ${figure(loan.monthlyPrincipal)}, interest ${figure(loan.monthlyInterest)}.`;
+  $('schedule-body').replaceChildren(...schedule(loan).map((row) => el('tr', '',
     el('td', '', String(row.month)),
     el('td', '', figure(row.principal)),
     el('td', '', figure(row.interest)),
     el('td', '', figure(row.deduction)),
     el('td', '', figure(row.balance)))));
+  const label = el('th', '', 'Total');
+  label.scope = 'row';
+  $('schedule-foot').replaceChildren(el('tr', '', label,
+    el('td', '', figure(loan.amount)),
+    el('td', '', figure(loan.interest)),
+    el('td', '', figure(loan.total)),
+    el('td', '', '')));
+}
+
+/** The printed schedule: a copy outside the window, so it can run over several pages. */
+function fillScheduleSheet() {
+  const table = $('schedule-table').cloneNode(true);
+  table.querySelectorAll('[id]').forEach((node) => node.removeAttribute('id'));
+  table.removeAttribute('id');
+  $('schedule-sheet').replaceChildren(
+    el('p', 'print-title', 'Month-by-month schedule'),
+    el('p', '', $('schedule-summary').textContent),
+    el('p', '', `Worked out on ${$('print-date').textContent}. Figures in shillings.`),
+    table);
 }
 
 /* ---------- small-screen summary bar ---------- */
@@ -323,6 +352,7 @@ function clearAll() {
 /* ---------- start ---------- */
 
 buildProducts();
+$('shareCapital-hint').textContent = `Minimum ${money(RULES.minShareCapital, 0)}. Leave empty if paid up.`;
 if (!loadFromLink() || !monthsEdited) {
   form.elements.months.value = productById(form.elements.product.value).defaultMonths;
 }
@@ -345,14 +375,31 @@ form.addEventListener('focusout', (event) => {
   render();
 });
 
-$('btn-print').addEventListener('click', () => {
+// Printing with the schedule open prints the schedule; otherwise the loan sheet.
+window.addEventListener('beforeprint', () => {
   setPrintDate();
-  window.print();
+  const scheduleOnly = scheduleDialog.open && Boolean(latest?.loan);
+  if (scheduleOnly) fillScheduleSheet();
+  document.documentElement.classList.toggle('print-schedule', scheduleOnly);
 });
-window.addEventListener('beforeprint', setPrintDate);
+window.addEventListener('afterprint', () => document.documentElement.classList.remove('print-schedule'));
+
+$('btn-print').addEventListener('click', () => window.print());
 $('btn-link').addEventListener('click', copyLink);
 $('btn-clear').addEventListener('click', clearAll);
-$('schedule').addEventListener('toggle', () => renderSchedule(latest));
+
+$('btn-schedule').addEventListener('click', () => {
+  scheduleDialog.showModal();
+  renderSchedule(latest);
+});
+$('schedule-x').addEventListener('click', () => scheduleDialog.close());
+$('schedule-close').addEventListener('click', () => scheduleDialog.close());
+$('schedule-print').addEventListener('click', () => window.print());
+// A click on the dimmed page around the window closes it.
+scheduleDialog.addEventListener('click', (event) => {
+  if (event.target === scheduleDialog) scheduleDialog.close();
+});
+scheduleDialog.addEventListener('close', () => $('btn-schedule').focus());
 
 // In-page links move focus and scroll without touching the address bar,
 // so a shared link's figures stay in it.

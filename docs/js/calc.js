@@ -124,7 +124,7 @@ function validate(product, input) {
   }
 
   if (product.checksShares) {
-    for (const name of ['shares', 'otherLoans', 'shareCapitalOwed']) {
+    for (const name of ['shares', 'otherLoans', 'shareCapital']) {
       if (input[name] != null && numberError(input[name])) errors[name] = numberError(input[name]);
     }
   }
@@ -138,10 +138,12 @@ function validate(product, input) {
 
 function sharesCheck(product, input, errors, loan) {
   if (!product.checksShares) return { status: 'skipped', shares: null };
-  if (input.shares == null || errors.shares || errors.otherLoans || errors.shareCapitalOwed) return { status: 'missing', shares: null };
+  if (input.shares == null || errors.shares || errors.otherLoans || errors.shareCapital) return { status: 'missing', shares: null };
 
   const others = input.otherLoans ?? 0;
-  const capitalOwed = input.shareCapitalOwed ?? 0;
+  // Share capital left empty counts as paid up.
+  const capitalPaid = input.shareCapital;
+  const capitalOwed = capitalPaid == null ? 0 : Math.max(0, RULES.minShareCapital - capitalPaid);
   const limit = input.shares * RULES.sharesMultiplier;
   // For a top-up the new loan replaces the old one, so its full amount counts.
   const newTotal = others + loan.amount;
@@ -153,6 +155,7 @@ function sharesCheck(product, input, errors, loan) {
   const shares = {
     shares: input.shares,
     others,
+    capitalPaid,
     capitalOwed,
     limit,
     newTotal,
@@ -239,7 +242,7 @@ function verdictFor(result) {
 
 /**
  * Works out a loan from the form's numbers (null for an empty field, NaN for text that is not a number).
- * input: { product, amount, months, oldBalance, oldDeduction, shares, otherLoans, shareCapitalOwed, basic, netPay }
+ * input: { product, amount, months, oldBalance, oldDeduction, shares, otherLoans, shareCapital, basic, netPay }
  */
 export function calculate(input) {
   const product = productById(input.product);
@@ -258,10 +261,12 @@ export function calculate(input) {
   if (!errors.amount && !errors.months && !errors.oldBalance) {
     const { amount, months } = input;
     const interest = totalInterest(product, amount, months);
-    // Insurance and the processing fee are charged on the money paid out:
-    // for a top-up, only the amount added to the old balance.
+    // Insurance and the processing fee are charged on the money paid out
+    // (for a top-up, only the amount added to the old balance), on products that carry them.
     const added = product.topUp ? amount - input.oldBalance : amount;
-    const charges = { insurance: insurance(added, months), processingFee: processingFee(added) };
+    const charges = product.fees
+      ? { insurance: insurance(added, months), processingFee: processingFee(added) }
+      : { insurance: 0, processingFee: 0 };
     result.loan = {
       amount,
       months,

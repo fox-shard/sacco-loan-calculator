@@ -9,13 +9,15 @@
  *   flat      straight line: amount × monthly rate × months. Give the product
  *             a monthlyRate, or a yearlyRate whose twelfth is the monthly rate.
  */
+// checksShares: the loan must fit within the shares multiplier (with a share boost if not).
+// fees: insurance and the processing fee come off the pay-out.
 export const PRODUCTS = [
-  { id: 'normal', name: 'Normal loan', method: 'reducing', yearlyRate: 0.135, checksShares: true, defaultMonths: 36 },
-  { id: 'education', name: 'Educational loan', method: 'reducing', yearlyRate: 0.135, checksShares: true, defaultMonths: 12 },
-  { id: 'emergency', name: 'Emergency loan', method: 'reducing', yearlyRate: 0.135, checksShares: true, defaultMonths: 12 },
-  { id: 'topup', name: 'Top-up loan', method: 'reducing', yearlyRate: 0.135, checksShares: true, topUp: true, defaultMonths: 36 },
-  { id: 'product', name: 'Product loan', method: 'flat', yearlyRate: 0.15, checksShares: false, defaultMonths: 12 },
-  { id: 'advance', name: 'Salary advance', method: 'flat', monthlyRate: 0.1, checksShares: false, defaultMonths: 1 },
+  { id: 'normal', name: 'Normal loan', method: 'reducing', yearlyRate: 0.135, checksShares: true, fees: true, defaultMonths: 36 },
+  { id: 'education', name: 'Educational loan', method: 'reducing', yearlyRate: 0.135, checksShares: true, fees: true, defaultMonths: 12 },
+  { id: 'emergency', name: 'Emergency loan', method: 'reducing', yearlyRate: 0.135, checksShares: true, fees: true, defaultMonths: 12 },
+  { id: 'topup', name: 'Top-up loan', method: 'reducing', yearlyRate: 0.135, checksShares: true, fees: true, topUp: true, defaultMonths: 36 },
+  { id: 'product', name: 'Product loan', method: 'flat', yearlyRate: 0.15, checksShares: false, fees: false, defaultMonths: 12 },
+  { id: 'advance', name: 'Salary advance', method: 'flat', monthlyRate: 0.1, checksShares: false, fees: false, defaultMonths: 1 },
 ];
 
 export const RULES = {
@@ -23,6 +25,8 @@ export const RULES = {
   sharesMultiplier: 3,
   // Interest on a share boost; the boost and this interest come out of the loan.
   boostInterestRate: 0.1,
+  // Every member must hold at least this much share capital; a shortfall joins the share boost.
+  minShareCapital: 10_000,
   // Processing fee, as a share of the amount (for a top-up, of the amount added).
   processingFeeRate: 0.005,
   // Insurance = amount × (perMonth × months + fixed) ÷ divisor (for a top-up, on the amount added).

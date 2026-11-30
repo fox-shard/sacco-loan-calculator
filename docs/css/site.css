@@ -428,6 +428,119 @@ legend.bar {
   font-weight: 700;
 }
 
+/* Loans still owed: a small card of balances that adds itself up */
+
+.loans {
+  min-width: 0;
+  margin: 0 1rem 0.75rem;
+  padding: 0.625rem 0.875rem 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+}
+
+.loans > legend {
+  float: left;
+  width: 100%;
+  padding: 0;
+  font-size: 0.9375rem;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.loans > legend + * { clear: both; }
+.loans > .hint { margin: 0.125rem 0 0.5rem; }
+
+.loan-slots {
+  display: grid;
+  column-gap: 0.75rem;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+@container form (min-width: 30rem) { .loan-slots { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+
+/* Narrow forms: each loan is one ledger row, its name beside its field */
+@container form (max-width: 29.99rem) {
+  .loan-slots .loan-slot {
+    grid-row: auto;
+    grid-template-columns: 3.75rem minmax(0, 1fr) 1.5rem;
+    grid-template-rows: auto auto;
+    align-items: center;
+    column-gap: 0.5rem;
+  }
+
+  .loan-slots .loan-slot > .slot-head { display: contents; }
+  .loan-slots .slot-head label { grid-row: 1; grid-column: 1; white-space: nowrap; }
+  .loan-slots .slot-head .remove-loan { grid-row: 1; grid-column: 3; }
+  .loan-slots .loan-slot > .input-wrap { grid-row: 1; grid-column: 2; }
+  .loan-slots .loan-slot > .error { grid-row: 2; grid-column: 2 / 4; }
+}
+
+.loan-slot { margin-bottom: 0.5rem; }
+
+.field > .slot-head {
+  grid-row: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  min-height: 1.5rem;
+  margin-bottom: 0.25rem;
+}
+
+.slot-head label { margin-bottom: 0; color: var(--muted); }
+
+.remove-loan {
+  display: grid;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.remove-loan:hover { background: var(--red-tint); color: var(--red); }
+
+.remove-loan svg {
+  width: 1rem;
+  height: 1rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+}
+
+.loans-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.25rem 1rem;
+  padding-top: 0.5rem;
+  border-top: 1px dashed var(--border);
+}
+
+.loans-foot .link-btn { margin-top: 0; }
+
+.loans-total {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.loans-total output {
+  color: var(--green-ink);
+  font: 800 1.25rem/1.2 var(--head-font);
+  font-variant-numeric: tabular-nums;
+}
+
 /* ---------- the loan sheet ---------- */
 
 .sheet {

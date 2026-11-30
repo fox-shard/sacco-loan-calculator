@@ -5,6 +5,7 @@ import {
   calculate,
   describeRate,
   largestLoanFor,
+  loansTotal,
   money,
   monthlyDeduction,
   parseAmount,
@@ -77,6 +78,22 @@ test('share capital: the minimum is 10,000, and empty means paid up', () => {
   close(short.shares.boost, 2750);
   assert.equal(short.sharesStatus, 'boost');
   assert.match(run({ ...base, shareCapital: -1 }).errors.shareCapital, /0 or more/);
+});
+
+test('several loans still owed are added up', () => {
+  const result = run({ amount: 200000, months: 36, shares: 100000, otherLoans: [25000, 12000, null] });
+  close(result.shares.others, 37000);
+  assert.equal(result.shares.loanCount, 2);
+  close(result.shares.newTotal, 237000);
+  const many = run({ amount: 100000, months: 12, shares: 100000, otherLoans: [10000, 20000, 30000, 40000, 50000, 60000] });
+  close(many.shares.others, 210000);
+  // 210,000 + 100,000 = 310,000 needs 103,333.33 in shares: 3,333.33 short.
+  close(many.shares.shortfall, 310000 / 3 - 100000);
+  const bad = run({ amount: 100000, months: 12, shares: 100000, otherLoans: [5000, NaN, -2] });
+  assert.match(bad.errors.loan2, /digits only/);
+  assert.match(bad.errors.loan3, /0 or more/);
+  assert.equal(bad.sharesStatus, 'missing');
+  assert.deepEqual(loansTotal({ otherLoans: [5000, NaN, null, 0] }), { total: 5000, count: 1 });
 });
 
 test('no boost when shares cover 3 × all loans', () => {

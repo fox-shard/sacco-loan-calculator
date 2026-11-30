@@ -5,6 +5,7 @@ import {
   calculate,
   describeRate,
   figure,
+  loansTotal,
   money,
   monthsText,
   parseAmount,
@@ -13,12 +14,15 @@ import {
   schedule,
 } from './calc.js';
 
-const FIELDS = ['amount', 'months', 'oldBalance', 'oldDeduction', 'shares', 'otherLoans', 'shareCapital', 'basic', 'netPay', 'shortTermAllowances'];
-// Short names keep shared links tidy.
+const FIELDS = ['amount', 'months', 'oldBalance', 'oldDeduction', 'shares', 'shareCapital', 'basic', 'netPay', 'shortTermAllowances'];
+// Short names keep shared links tidy; each loan still owed is its own "ol".
 const LINK_KEYS = {
   amount: 'a', months: 'm', oldBalance: 'ob', oldDeduction: 'od', shares: 's',
-  otherLoans: 'ol', shareCapital: 'cp', basic: 'b', netPay: 'np', shortTermAllowances: 'sa',
+  shareCapital: 'cp', basic: 'b', netPay: 'np', shortTermAllowances: 'sa',
 };
+// Loans still owed: three open slots, and up to six with "Add another loan".
+const MIN_LOANS = 3;
+const MAX_LOANS = 6;
 
 const $ = (id) => document.getElementById(id);
 const form = $('loan-form');
@@ -48,6 +52,61 @@ function isShown(node) {
   return !node.closest('[hidden]');
 }
 
+function icon(...paths) {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('aria-hidden', 'true');
+  for (const d of paths) {
+    const path = document.createElementNS(svg.namespaceURI, 'path');
+    path.setAttribute('d', d);
+    svg.append(path);
+  }
+  return svg;
+}
+
+/* ---------- loans still owed: one slot per loan, added up ---------- */
+
+const loanSlots = $('loan-slots');
+const loanInputs = () => [...loanSlots.querySelectorAll('input')];
+const isLoanField = (name) => /^loan\d+$/.test(name);
+const fieldNames = () => [...FIELDS, ...loanInputs().map((input) => input.name)];
+
+function buildLoanSlot(number) {
+  const name = `loan${number}`;
+  const input = el('input');
+  input.id = name;
+  input.name = name;
+  input.inputMode = 'decimal';
+  input.setAttribute('aria-describedby', `loans-hint ${name}-error`);
+  const wrap = el('div', 'input-wrap', input);
+  wrap.dataset.prefix = 'KSh';
+  const label = el('label', '', `Loan ${number}`);
+  label.htmlFor = name;
+  const head = el('div', 'slot-head', label);
+  if (number > MIN_LOANS) {
+    const remove = el('button', 'remove-loan', icon('M6 6l12 12M18 6 6 18'));
+    remove.type = 'button';
+    remove.setAttribute('aria-label', `Remove loan ${number}`);
+    head.append(remove);
+  }
+  const error = el('p', 'error');
+  error.id = `${name}-error`;
+  error.hidden = true;
+  return el('div', 'field loan-slot', head, wrap, error);
+}
+
+/** Lays out the slots for these values (at least three), numbered in order. */
+function setLoanSlots(values) {
+  const count = Math.min(MAX_LOANS, Math.max(MIN_LOANS, values.length));
+  loanSlots.replaceChildren(...Array.from({ length: count }, (_, index) => buildLoanSlot(index + 1)));
+  for (const name of [...touched]) if (isLoanField(name)) touched.delete(name);
+  loanInputs().forEach((input, index) => {
+    input.value = values[index] ?? '';
+    if (input.value) touched.add(input.name);
+  });
+  $('btn-add-loan').hidden = count >= MAX_LOANS;
+}
+
 /* ---------- building the page from rates.js ---------- */
 
 function buildProducts() {
@@ -71,6 +130,7 @@ function buildProducts() {
 function readInput() {
   const input = { product: form.elements.product.value || PRODUCTS[0].id };
   for (const name of FIELDS) input[name] = parseAmount(form.elements[name].value);
+  input.otherLoans = loanInputs().map((loan) => parseAmount(loan.value));
   return input;
 }
 
@@ -88,12 +148,14 @@ function updateForm(result) {
   $('shares-fields').hidden = !product.checksShares;
   $('shares-skip').hidden = product.checksShares;
   $('shares-skip').textContent = `${product.name}s don't depend on shares.`;
-  $('otherLoans-hint').textContent = product.topUp
-    ? 'Not counting the loan being topped up.'
-    : 'Balances of SACCO loans you keep.';
+  $('loans-hint').textContent = product.topUp
+    ? 'Balance of each loan you keep, not counting the one being topped up.'
+    : 'Balance of each SACCO loan you keep.';
+  const { total } = loansTotal(readInput());
+  $('loans-total').textContent = `KSh ${Number.isInteger(total) ? plain.format(total) : figure(total)}`;
   $('months-wrap').dataset.suffix = parseAmount(form.elements.months.value) === 1 ? 'month' : 'months';
 
-  for (const name of FIELDS) {
+  for (const name of fieldNames()) {
     const input = form.elements[name];
     const message = touched.has(name) && isShown(input) ? result.errors[name] : null;
     const errorNode = $(`${name}-error`);
@@ -177,7 +239,7 @@ function renderSheet(result) {
     fillLines('lines-shares', [
       ['Shares', s ? amt(s.shares) : null],
       [`Shares × ${RULES.sharesMultiplier}`, s ? amt(s.limit) : null],
-      ['Loans outstanding', s ? amt(s.others) : null],
+      [s && s.loanCount > 1 ? `Loans outstanding (${s.loanCount} loans)` : 'Loans outstanding', s ? amt(s.others) : null],
       [product.topUp ? 'New loan requested' : 'Amount requested', has ? amt(loan.amount) : null],
       ['New total', s ? amt(s.newTotal) : null],
       s && s.shortfall > 0.005 && ['Shares short by', amt(s.shortfall)],
@@ -306,6 +368,10 @@ function linkToThisPage() {
     const value = input[name];
     if (value != null && Number.isFinite(value) && isShown(form.elements[name])) params.set(LINK_KEYS[name], String(value));
   }
+  for (const loan of loanInputs()) {
+    const value = parseAmount(loan.value);
+    if (value != null && Number.isFinite(value) && value > 0 && isShown(loan)) params.append('ol', String(value));
+  }
   return `${location.href.split('#')[0]}#${params}`;
 }
 
@@ -333,6 +399,8 @@ function loadFromLink() {
     form.elements[name].value = name === 'months' ? String(value) : plain.format(value);
     touched.add(name);
   }
+  const loans = params.getAll('ol').map(parseAmount).filter((value) => value != null && Number.isFinite(value));
+  if (loans.length) setLoanSlots(loans.map((value) => plain.format(value)));
   monthsEdited = params.has(LINK_KEYS.months);
   return true;
 }
@@ -344,6 +412,7 @@ function setPrintDate() {
 function clearAll() {
   form.reset();
   touched.clear();
+  setLoanSlots([]);
   monthsEdited = false;
   form.elements.months.value = productById(form.elements.product.value).defaultMonths;
   history.replaceState(null, '', location.href.split('#')[0]);
@@ -355,6 +424,7 @@ function clearAll() {
 /* ---------- start ---------- */
 
 buildProducts();
+setLoanSlots([]);
 $('shareCapital-hint').textContent = `Minimum ${money(RULES.minShareCapital, 0)}. Leave empty if paid up.`;
 if (!loadFromLink() || !monthsEdited) {
   form.elements.months.value = productById(form.elements.product.value).defaultMonths;
@@ -372,9 +442,26 @@ form.addEventListener('change', (event) => {
   render();
 });
 form.addEventListener('focusout', (event) => {
-  if (!FIELDS.includes(event.target.name)) return;
+  if (!FIELDS.includes(event.target.name) && !isLoanField(event.target.name)) return;
   touched.add(event.target.name);
   prettify(event.target);
+  render();
+});
+
+$('btn-add-loan').addEventListener('click', () => {
+  setLoanSlots([...loanInputs().map((input) => input.value), '']);
+  loanInputs().at(-1).focus();
+  render();
+});
+loanSlots.addEventListener('click', (event) => {
+  const button = event.target.closest('.remove-loan');
+  if (!button) return;
+  const inputs = loanInputs();
+  const index = inputs.indexOf(button.closest('.loan-slot').querySelector('input'));
+  const values = inputs.map((input) => input.value);
+  values.splice(index, 1);
+  setLoanSlots(values);
+  loanInputs()[index - 1].focus();
   render();
 });
 

@@ -124,9 +124,12 @@ function validate(product, input) {
   }
 
   if (product.checksShares) {
-    for (const name of ['shares', 'otherLoans', 'shareCapital']) {
+    for (const name of ['shares', 'shareCapital']) {
       if (input[name] != null && numberError(input[name])) errors[name] = numberError(input[name]);
     }
+    loansOf(input).forEach((value, index) => {
+      if (value != null && numberError(value)) errors[`loan${index + 1}`] = numberError(value);
+    });
   }
 
   if (input.basic != null && numberError(input.basic, { above: true })) {
@@ -143,11 +146,23 @@ function validate(product, input) {
   return errors;
 }
 
+/** The member's other loan balances: a list, or a single figure. */
+function loansOf(input) {
+  return Array.isArray(input.otherLoans) ? input.otherLoans : [input.otherLoans ?? null];
+}
+
+/** The loans entered and their sum; blank and unreadable entries are left out. */
+export function loansTotal(input) {
+  const entered = loansOf(input).filter((value) => Number.isFinite(value) && value >= 0);
+  return { total: entered.reduce((sum, value) => sum + value, 0), count: entered.filter((value) => value > 0).length };
+}
+
 function sharesCheck(product, input, errors, loan) {
   if (!product.checksShares) return { status: 'skipped', shares: null };
-  if (input.shares == null || errors.shares || errors.otherLoans || errors.shareCapital) return { status: 'missing', shares: null };
+  const loanErrors = Object.keys(errors).some((name) => /^loan\d+$/.test(name));
+  if (input.shares == null || errors.shares || loanErrors || errors.shareCapital) return { status: 'missing', shares: null };
 
-  const others = input.otherLoans ?? 0;
+  const { total: others, count: loanCount } = loansTotal(input);
   // Share capital left empty counts as paid up.
   const capitalPaid = input.shareCapital;
   const capitalOwed = capitalPaid == null ? 0 : Math.max(0, RULES.minShareCapital - capitalPaid);
@@ -162,6 +177,7 @@ function sharesCheck(product, input, errors, loan) {
   const shares = {
     shares: input.shares,
     others,
+    loanCount,
     capitalPaid,
     capitalOwed,
     limit,
@@ -255,6 +271,7 @@ function verdictFor(result) {
 /**
  * Works out a loan from the form's numbers (null for an empty field, NaN for text that is not a number).
  * input: { product, amount, months, oldBalance, oldDeduction, shares, otherLoans, shareCapital, basic, netPay, shortTermAllowances }
+ * otherLoans is a list of the member's other loan balances (or one figure); they are added up.
  */
 export function calculate(input) {
   const product = productById(input.product);

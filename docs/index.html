@@ -75,30 +75,37 @@
           <fieldset class="group">
             <legend class="bar">Shares</legend>
             <p class="group-note" id="shares-skip" hidden></p>
-            <div class="fields fields-3" id="shares-fields">
-              <div class="field">
-                <label for="shares">Shares (deposits)</label>
-                <div class="input-wrap" data-prefix="KSh">
-                  <input id="shares" name="shares" inputmode="decimal" aria-describedby="shares-error">
+            <div id="shares-fields">
+              <div class="fields">
+                <div class="field">
+                  <label for="shares">Shares (deposits)</label>
+                  <div class="input-wrap" data-prefix="KSh">
+                    <input id="shares" name="shares" inputmode="decimal" aria-describedby="shares-error">
+                  </div>
+                  <p class="error" id="shares-error" hidden></p>
                 </div>
-                <p class="error" id="shares-error" hidden></p>
-              </div>
-              <div class="field">
-                <label for="otherLoans">Other loans still owed</label>
-                <p class="hint" id="otherLoans-hint">Balances of SACCO loans you keep.</p>
-                <div class="input-wrap" data-prefix="KSh">
-                  <input id="otherLoans" name="otherLoans" inputmode="decimal" aria-describedby="otherLoans-hint otherLoans-error">
+                <div class="field">
+                  <label for="shareCapital">Share capital paid</label>
+                  <p class="hint" id="shareCapital-hint">Minimum KSh 10,000. Leave empty if paid up.</p>
+                  <div class="input-wrap" data-prefix="KSh">
+                    <input id="shareCapital" name="shareCapital" inputmode="decimal" aria-describedby="shareCapital-hint shareCapital-error">
+                  </div>
+                  <p class="error" id="shareCapital-error" hidden></p>
                 </div>
-                <p class="error" id="otherLoans-error" hidden></p>
               </div>
-              <div class="field">
-                <label for="shareCapital">Share capital paid</label>
-                <p class="hint" id="shareCapital-hint">Minimum KSh 10,000. Leave empty if paid up.</p>
-                <div class="input-wrap" data-prefix="KSh">
-                  <input id="shareCapital" name="shareCapital" inputmode="decimal" aria-describedby="shareCapital-hint shareCapital-error">
+
+              <fieldset class="loans" id="loans">
+                <legend>Loans still owed</legend>
+                <p class="hint" id="loans-hint">Balance of each SACCO loan you keep.</p>
+                <div class="loan-slots" id="loan-slots"></div>
+                <div class="loans-foot">
+                  <button type="button" class="link-btn" id="btn-add-loan">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+                    Add another loan
+                  </button>
+                  <p class="loans-total">Total outstanding <output id="loans-total" for="loan-slots">KSh 0</output></p>
                 </div>
-                <p class="error" id="shareCapital-error" hidden></p>
-              </div>
+              </fieldset>
             </div>
           </fieldset>
 

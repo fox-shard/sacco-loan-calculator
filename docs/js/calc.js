@@ -143,6 +143,9 @@ function validate(product, input) {
       errors.shortTermAllowances = "Short-term allowances can't be more than the net pay.";
     }
   }
+  clearedOf(input).forEach((value, index) => {
+    if (value != null && numberError(value)) errors[`cleared${index + 1}`] = numberError(value);
+  });
   return errors;
 }
 
@@ -155,6 +158,16 @@ function loansOf(input) {
 export function loansTotal(input) {
   const entered = loansOf(input).filter((value) => Number.isFinite(value) && value >= 0);
   return { total: entered.reduce((sum, value) => sum + value, 0), count: entered.filter((value) => value > 0).length };
+}
+
+/** Monthly deductions of loans paid off that still show on the payslip: a list, or a single figure. */
+function clearedOf(input) {
+  return Array.isArray(input.clearedLoans) ? input.clearedLoans : [input.clearedLoans ?? null];
+}
+
+/** The cleared loans' deductions added up; blank and unreadable entries are left out. */
+export function clearedTotal(input) {
+  return clearedOf(input).filter((value) => Number.isFinite(value) && value >= 0).reduce((sum, value) => sum + value, 0);
 }
 
 function sharesCheck(product, input, errors, loan) {
@@ -196,7 +209,8 @@ function sharesCheck(product, input, errors, loan) {
 }
 
 function payslipCheck(product, input, errors, loan) {
-  if (input.basic == null || input.netPay == null || errors.basic || errors.netPay || errors.oldDeduction || errors.shortTermAllowances) {
+  const clearedErrors = Object.keys(errors).some((name) => /^cleared\d+$/.test(name));
+  if (input.basic == null || input.netPay == null || errors.basic || errors.netPay || errors.oldDeduction || errors.shortTermAllowances || clearedErrors) {
     return { status: 'missing', payslip: null };
   }
   const third = input.basic * RULES.netPayFloor;
@@ -204,7 +218,9 @@ function payslipCheck(product, input, errors, loan) {
   const allowances = input.shortTermAllowances ?? 0;
   // A top-up replaces the old loan, so its deduction stops and that pay is added back.
   const freed = product.topUp ? (input.oldDeduction ?? 0) : 0;
-  const adjustedNetPay = input.netPay - allowances + freed;
+  // Loans already paid off still show on the payslip; their deductions stop, so they are added back too.
+  const cleared = clearedTotal(input);
+  const adjustedNetPay = input.netPay - allowances + freed + cleared;
   const variance = adjustedNetPay - third;
   const within = loan.monthly <= variance + EPS;
   const payslip = {
@@ -213,6 +229,7 @@ function payslipCheck(product, input, errors, loan) {
     netPay: input.netPay,
     allowances,
     freed,
+    cleared,
     adjustedNetPay,
     variance,
     deduction: loan.monthly,
@@ -270,8 +287,9 @@ function verdictFor(result) {
 
 /**
  * Works out a loan from the form's numbers (null for an empty field, NaN for text that is not a number).
- * input: { product, amount, months, oldBalance, oldDeduction, shares, otherLoans, shareCapital, basic, netPay, shortTermAllowances }
+ * input: { product, amount, months, oldBalance, oldDeduction, shares, otherLoans, shareCapital, basic, netPay, shortTermAllowances, clearedLoans }
  * otherLoans is a list of the member's other loan balances (or one figure); they are added up.
+ * clearedLoans is a list of the monthly deductions of loans paid off that still show on the payslip; they are added back.
  */
 export function calculate(input) {
   const product = productById(input.product);

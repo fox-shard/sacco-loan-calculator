@@ -3,6 +3,7 @@ import {
   PRODUCTS,
   RULES,
   calculate,
+  clearedTotal,
   describeRate,
   figure,
   loansTotal,
@@ -27,6 +28,9 @@ const LOAN_ROWS = PRODUCTS.filter((product) => product.checksShares && !product.
 // "Add other loan" suggests the SACCO's other products; "Another type" takes any name.
 const OTHER_LOAN_CHOICES = [...PRODUCTS.filter((product) => !product.checksShares).map((product) => product.name), ''];
 const MAX_OTHER_LOANS = 8;
+// "Add cleared loan": loans paid off that still show on the payslip; "Another type" takes any name.
+const CLEARED_LOAN_CHOICES = ['Bank loan', 'Other SACCO loan', ''];
+const MAX_CLEARED_LOANS = 8;
 
 const $ = (id) => document.getElementById(id);
 const form = $('loan-form');
@@ -56,14 +60,13 @@ function isShown(node) {
   return !node.closest('[hidden]');
 }
 
-/* ---------- loans still owed: named rows, and other loans added by type ---------- */
+/* ---------- loans by type: the loans still owed, and loans cleared from the payslip ---------- */
 
 const loanSlots = $('loan-slots');
-const otherRows = $('other-rows');
-const loanInputs = () => [...$('loans').querySelectorAll('input[data-balance]')];
-const otherRowEls = () => [...otherRows.querySelectorAll('.other-row')];
-const isLoanField = (name) => /^loan\d+$/.test(name);
-const fieldNames = () => [...FIELDS, ...loanInputs().map((input) => input.name)];
+const loanInputs = () => [...$('loans').querySelectorAll('input[data-amount]')];
+const clearedInputs = () => [...$('cleared').querySelectorAll('input[data-amount]')];
+const isListField = (name) => /^(loan|cleared)\d+$/.test(name);
+const fieldNames = () => [...FIELDS, ...loanInputs().map((input) => input.name), ...clearedInputs().map((input) => input.name)];
 const shillings = (amount) => `KSh ${Number.isInteger(amount) ? plain.format(amount) : figure(amount)}`;
 
 function icon(...paths) {
@@ -78,84 +81,138 @@ function icon(...paths) {
   return svg;
 }
 
-function balanceInput(number, describedBy) {
+function amountInput(id, describedBy) {
   const input = el('input');
-  input.id = `loan${number}`;
-  input.name = input.id;
+  input.id = id;
+  input.name = id;
   input.inputMode = 'decimal';
-  input.dataset.balance = '';
-  input.setAttribute('aria-describedby', `${describedBy} ${input.id}-error`);
+  input.dataset.amount = '';
+  input.setAttribute('aria-describedby', `${describedBy} ${id}-error`);
   const wrap = el('div', 'input-wrap', input);
   wrap.dataset.prefix = 'KSh';
   return { input, wrap };
 }
 
-function errorLine(number) {
+function errorLine(id) {
   const error = el('p', 'error');
-  error.id = `loan${number}-error`;
+  error.id = `${id}-error`;
   error.hidden = true;
   return error;
 }
 
 function buildLoanRows() {
   loanSlots.replaceChildren(...LOAN_ROWS.map((row, index) => {
-    const { input, wrap } = balanceInput(index + 1, 'loans-hint');
+    const { input, wrap } = amountInput(`loan${index + 1}`, 'loans-hint');
     const label = el('label', '', row.label);
     label.htmlFor = input.id;
-    return el('div', 'field loan-slot', label, wrap, errorLine(index + 1));
+    return el('div', 'field loan-slot', label, wrap, errorLine(input.id));
   }));
 }
 
-function buildOtherLoanMenu() {
-  $('add-loan-menu').replaceChildren(...OTHER_LOAN_CHOICES.map((name) => {
+/**
+ * Loans added one at a time by type: each row is the type, an amount and a remove button.
+ * The amounts are named prefix + number, counting from `first`, the way calc.js keys its errors.
+ */
+function loanList({ rows, add, menu, head, foot, choices, max, prefix, first, describedBy, amountLabel }) {
+  const rowEls = () => [...rows.querySelectorAll('.other-row')];
+  const numbered = new RegExp(`^${prefix}(\\d+)$`);
+
+  function row(number, name, value) {
+    const type = el('input');
+    type.className = 'other-type';
+    type.value = name;
+    type.maxLength = 40;
+    type.autocomplete = 'off';
+    type.setAttribute('aria-label', 'Type of loan');
+    const { input, wrap } = amountInput(`${prefix}${number}`, describedBy);
+    input.value = value;
+    input.setAttribute('aria-label', amountLabel);
+    const remove = el('button', 'remove-loan', icon('M6 6l12 12M18 6 6 18'));
+    remove.type = 'button';
+    remove.setAttribute('aria-label', 'Remove this loan');
+    return el('div', 'other-row', type, wrap, remove, errorLine(input.id));
+  }
+
+  /** The loans, in order: [{ name, value }]. */
+  function list() {
+    return rowEls().map((loan) => ({
+      name: loan.querySelector('.other-type').value.trim(),
+      value: loan.querySelector('input[data-amount]').value,
+    }));
+  }
+
+  /** Lays out the loans, numbered on from `first`. */
+  function set(loans) {
+    const kept = loans.slice(0, max);
+    rows.replaceChildren(...kept.map((loan, index) => {
+      const amount = parseAmount(loan.value);
+      const shown = Number.isFinite(amount) && amount >= 0 ? plain.format(amount) : (loan.value ?? '');
+      return row(first + index, loan.name ?? '', shown);
+    }));
+    for (const name of [...touched]) {
+      const match = numbered.exec(name);
+      if (match && Number(match[1]) >= first) touched.delete(name);
+    }
+    rows.querySelectorAll('input[data-amount]').forEach((input) => { if (input.value) touched.add(input.name); });
+    head.hidden = kept.length === 0;
+    if (foot) foot.hidden = kept.length === 0;
+    add.hidden = kept.length >= max;
+    add.open = false;
+  }
+
+  menu.replaceChildren(...choices.map((name) => {
     const button = el('button', '', name || 'Another type');
     button.type = 'button';
     button.dataset.name = name;
     return button;
   }));
+
+  menu.addEventListener('click', (event) => {
+    const choice = event.target.closest('button[data-name]');
+    if (!choice) return;
+    set([...list(), { name: choice.dataset.name, value: '' }]);
+    const last = rowEls().at(-1);
+    // A named choice is ready for its amount; "Another type" asks for the name first.
+    (choice.dataset.name ? last.querySelector('input[data-amount]') : last.querySelector('.other-type')).focus();
+    render();
+  });
+  rows.addEventListener('click', (event) => {
+    const button = event.target.closest('.remove-loan');
+    if (!button) return;
+    const index = rowEls().indexOf(button.closest('.other-row'));
+    const loans = list();
+    loans.splice(index, 1);
+    set(loans);
+    const left = rowEls();
+    const next = left[Math.min(index, left.length - 1)];
+    if (next) next.querySelector('input[data-amount]').focus();
+    else add.querySelector('summary').focus();
+    render();
+  });
+  // The list of types closes on a click elsewhere, or on Escape.
+  document.addEventListener('click', (event) => {
+    if (add.open && !add.contains(event.target)) add.open = false;
+  });
+  add.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape' || !add.open) return;
+    add.open = false;
+    add.querySelector('summary').focus();
+  });
+
+  return { list, set };
 }
 
-function otherRow(number, name, value) {
-  const type = el('input');
-  type.className = 'other-type';
-  type.value = name;
-  type.maxLength = 40;
-  type.autocomplete = 'off';
-  type.setAttribute('aria-label', 'Type of loan');
-  const { input, wrap } = balanceInput(number, 'other-loans-title');
-  input.value = value;
-  input.setAttribute('aria-label', 'Balance');
-  const remove = el('button', 'remove-loan', icon('M6 6l12 12M18 6 6 18'));
-  remove.type = 'button';
-  remove.setAttribute('aria-label', 'Remove this loan');
-  return el('div', 'other-row', type, wrap, remove, errorLine(number));
-}
+const otherLoans = loanList({
+  rows: $('other-rows'), add: $('add-loan'), menu: $('add-loan-menu'), head: $('other-head'),
+  choices: OTHER_LOAN_CHOICES, max: MAX_OTHER_LOANS, prefix: 'loan', first: LOAN_ROWS.length + 1,
+  describedBy: 'other-loans-title', amountLabel: 'Balance',
+});
 
-/** The other loans, in order: [{ name, value }]. */
-function otherLoans() {
-  return otherRowEls().map((row) => ({
-    name: row.querySelector('.other-type').value.trim(),
-    value: row.querySelector('input[data-balance]').value,
-  }));
-}
-
-/** Lays out the other loans, numbered on from the named rows. */
-function setOtherLoans(loans) {
-  const first = LOAN_ROWS.length + 1;
-  const kept = loans.slice(0, MAX_OTHER_LOANS);
-  otherRows.replaceChildren(...kept.map((loan, index) => {
-    const amount = parseAmount(loan.value);
-    const shown = Number.isFinite(amount) && amount >= 0 ? plain.format(amount) : (loan.value ?? '');
-    return otherRow(first + index, loan.name ?? '', shown);
-  }));
-  for (const name of [...touched]) {
-    if (isLoanField(name) && Number(name.slice(4)) >= first) touched.delete(name);
-  }
-  loanInputs().slice(LOAN_ROWS.length).forEach((input) => { if (input.value) touched.add(input.name); });
-  $('other-head').hidden = kept.length === 0;
-  $('add-loan').hidden = kept.length >= MAX_OTHER_LOANS;
-  $('add-loan').open = false;
-}
+const clearedLoans = loanList({
+  rows: $('cleared-rows'), add: $('add-cleared'), menu: $('add-cleared-menu'), head: $('cleared-head'), foot: $('cleared-foot'),
+  choices: CLEARED_LOAN_CHOICES, max: MAX_CLEARED_LOANS, prefix: 'cleared', first: 1,
+  describedBy: 'cleared-hint', amountLabel: 'Monthly deduction',
+});
 
 /* ---------- building the page from rates.js ---------- */
 
@@ -181,6 +238,7 @@ function readInput() {
   const input = { product: form.elements.product.value || PRODUCTS[0].id };
   for (const name of FIELDS) input[name] = parseAmount(form.elements[name].value);
   input.otherLoans = loanInputs().map((loan) => parseAmount(loan.value));
+  input.clearedLoans = clearedInputs().map((loan) => parseAmount(loan.value));
   return input;
 }
 
@@ -204,6 +262,10 @@ function updateForm(result) {
   const balances = loanInputs().map((input) => parseAmount(input.value));
   $('loans-total').textContent = shillings(loansTotal({ otherLoans: balances }).total);
   $('other-total').textContent = shillings(loansTotal({ otherLoans: balances.slice(LOAN_ROWS.length) }).total);
+  $('cleared-hint').textContent = product.topUp
+    ? 'Optional. Loans paid off, other than the one being topped up, whose deductions are still on the latest payslip. They are added back to the net pay.'
+    : 'Optional. Loans paid off whose deductions are still on the latest payslip. They are added back to the net pay.';
+  $('cleared-total').textContent = shillings(clearedTotal({ clearedLoans: clearedInputs().map((input) => parseAmount(input.value)) }));
   $('months-wrap').dataset.suffix = parseAmount(form.elements.months.value) === 1 ? 'month' : 'months';
 
   for (const name of fieldNames()) {
@@ -312,7 +374,8 @@ function renderSheet(result) {
     ['Net pay now', p ? amt(p.netPay) : null],
     p && p.allowances > 0.005 && ['Less short-term allowances', amt(-p.allowances)],
     p && p.freed > 0.005 && ['Add previous loan deduction', amt(p.freed)],
-    p && (p.allowances > 0.005 || p.freed > 0.005) && ['Adjusted net pay', amt(p.adjustedNetPay)],
+    p && p.cleared > 0.005 && ['Add cleared loans', amt(p.cleared)],
+    p && (p.allowances > 0.005 || p.freed > 0.005 || p.cleared > 0.005) && ['Adjusted net pay', amt(p.adjustedNetPay)],
     ['Variance (net pay − 1/3 basic)', p ? amt(p.variance) : null, { tone: p && p.variance < 0 ? 'fail' : undefined }],
     ['This loan\'s deduction', has ? amt(loan.monthly) : null],
     ['New net pay', p ? amt(p.netPayAfter) : null, { tone: p ? (p.within ? 'ok' : 'fail') : undefined }],
@@ -425,9 +488,13 @@ function linkToThisPage() {
     const value = parseAmount(loan.value);
     if (value != null && Number.isFinite(value) && value > 0 && isShown(loan)) params.set(LOAN_ROWS[index].linkKey, String(value));
   });
-  for (const loan of otherLoans()) {
+  for (const loan of otherLoans.list()) {
     const value = parseAmount(loan.value);
     if (value != null && Number.isFinite(value) && value > 0 && isShown($('loans'))) params.append('lx', `${loan.name}~${value}`);
+  }
+  for (const loan of clearedLoans.list()) {
+    const value = parseAmount(loan.value);
+    if (value != null && Number.isFinite(value) && value > 0) params.append('cx', `${loan.name}~${value}`);
   }
   return `${location.href.split('#')[0]}#${params}`;
 }
@@ -441,6 +508,12 @@ async function copyLink() {
   } catch {
     showStatus(`Copy this link from the address bar: ${url}`);
   }
+}
+
+/** A loan carried in a link as "name~amount". */
+function linkedLoan(entry) {
+  const cut = entry.lastIndexOf('~');
+  return cut < 0 ? { name: '', value: entry } : { name: entry.slice(0, cut).trim(), value: entry.slice(cut + 1) };
 }
 
 function loadFromLink() {
@@ -462,14 +535,13 @@ function loadFromLink() {
     loan.value = plain.format(value);
     touched.add(loan.name);
   });
-  const others = params.getAll('lx').map((entry) => {
-    const cut = entry.lastIndexOf('~');
-    return { name: entry.slice(0, cut).trim(), value: entry.slice(cut + 1) };
-  });
+  const others = params.getAll('lx').map(linkedLoan);
   // Older links: one "Other loans" figure (lo), or every loan as "ol".
   for (const key of ['lo', 'ol']) for (const value of params.getAll(key)) others.push({ name: 'Other loan', value });
   const usable = others.filter((loan) => Number.isFinite(parseAmount(loan.value)));
-  if (usable.length) setOtherLoans(usable);
+  if (usable.length) otherLoans.set(usable);
+  const cleared = params.getAll('cx').map(linkedLoan).filter((loan) => Number.isFinite(parseAmount(loan.value)));
+  if (cleared.length) clearedLoans.set(cleared);
   monthsEdited = params.has(LINK_KEYS.months);
   return true;
 }
@@ -481,7 +553,8 @@ function setPrintDate() {
 function clearAll() {
   form.reset();
   touched.clear();
-  setOtherLoans([]);
+  otherLoans.set([]);
+  clearedLoans.set([]);
   monthsEdited = false;
   form.elements.months.value = productById(form.elements.product.value).defaultMonths;
   history.replaceState(null, '', location.href.split('#')[0]);
@@ -494,8 +567,8 @@ function clearAll() {
 
 buildProducts();
 buildLoanRows();
-buildOtherLoanMenu();
-setOtherLoans([]);
+otherLoans.set([]);
+clearedLoans.set([]);
 $('shareCapital-hint').textContent = `Minimum ${money(RULES.minShareCapital, 0)}. Leave empty if paid up.`;
 if (!loadFromLink() || !monthsEdited) {
   form.elements.months.value = productById(form.elements.product.value).defaultMonths;
@@ -513,42 +586,10 @@ form.addEventListener('change', (event) => {
   render();
 });
 form.addEventListener('focusout', (event) => {
-  if (!FIELDS.includes(event.target.name) && !isLoanField(event.target.name)) return;
+  if (!FIELDS.includes(event.target.name) && !isListField(event.target.name)) return;
   touched.add(event.target.name);
   prettify(event.target);
   render();
-});
-
-$('add-loan-menu').addEventListener('click', (event) => {
-  const choice = event.target.closest('button[data-name]');
-  if (!choice) return;
-  setOtherLoans([...otherLoans(), { name: choice.dataset.name, value: '' }]);
-  const row = otherRowEls().at(-1);
-  // A named choice is ready for its balance; "Another type" asks for the name first.
-  (choice.dataset.name ? row.querySelector('input[data-balance]') : row.querySelector('.other-type')).focus();
-  render();
-});
-otherRows.addEventListener('click', (event) => {
-  const button = event.target.closest('.remove-loan');
-  if (!button) return;
-  const index = otherRowEls().indexOf(button.closest('.other-row'));
-  const loans = otherLoans();
-  loans.splice(index, 1);
-  setOtherLoans(loans);
-  const rows = otherRowEls();
-  const next = rows[Math.min(index, rows.length - 1)];
-  if (next) next.querySelector('input[data-balance]').focus();
-  else $('add-loan').querySelector('summary').focus();
-  render();
-});
-// The list of loans closes on a click elsewhere, or on Escape.
-document.addEventListener('click', (event) => {
-  if ($('add-loan').open && !$('add-loan').contains(event.target)) $('add-loan').open = false;
-});
-$('add-loan').addEventListener('keydown', (event) => {
-  if (event.key !== 'Escape' || !$('add-loan').open) return;
-  $('add-loan').open = false;
-  $('add-loan').querySelector('summary').focus();
 });
 
 // Printing with the schedule open prints the schedule; otherwise the loan sheet.

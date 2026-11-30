@@ -153,6 +153,23 @@
                 <p class="error" id="oldDeduction-error" hidden></p>
               </div>
             </div>
+
+            <fieldset class="loans" id="cleared">
+              <legend>Loans cleared</legend>
+              <p class="hint" id="cleared-hint">Optional. Loans paid off whose deductions are still on the latest payslip. They are added back to the net pay.</p>
+              <div class="other-head" id="cleared-head" aria-hidden="true" hidden><span>Type of loan</span><span>Monthly deduction</span></div>
+              <div class="other-rows" id="cleared-rows"></div>
+              <details class="add-loan" id="add-cleared">
+                <summary>
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+                  Add cleared loan
+                </summary>
+                <div class="add-loan-menu" id="add-cleared-menu"></div>
+              </details>
+              <div class="loans-foot" id="cleared-foot" hidden>
+                <p class="loans-total">Added back <output id="cleared-total" for="cleared-rows">KSh 0</output></p>
+              </div>
+            </fieldset>
           </fieldset>
         </form>
       </div>

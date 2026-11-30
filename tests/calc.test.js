@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   PRODUCTS,
   calculate,
+  clearedTotal,
   describeRate,
   largestLoanFor,
   loansTotal,
@@ -27,6 +28,7 @@ const run = (fields) => calculate({
   basic: null,
   netPay: null,
   shortTermAllowances: null,
+  clearedLoans: null,
   ...fields,
 });
 
@@ -235,6 +237,38 @@ test('a top-up: net pay less allowances, plus the previous loan deduction, less 
   close(payslip.variance, 20000 - 15000);
   close(payslip.netPayAfter, 20000 - loan.monthly);
   assert.equal(payslip.within, true);
+});
+
+test('loans already cleared are added back to the net pay before the 1/3 rule', () => {
+  const base = { amount: 300000, months: 36, basic: 60000, netPay: 25000 };
+  const without = run(base).payslip;
+  const withCleared = run({ ...base, clearedLoans: [6000, null, 2000] }).payslip;
+  close(without.variance, 5000);
+  close(withCleared.cleared, 8000);
+  close(withCleared.adjustedNetPay, 33000);
+  close(withCleared.variance, 13000);
+  // 10,067.71 a month did not fit in 5,000 but fits in 13,000.
+  assert.equal(without.within, false);
+  assert.equal(withCleared.within, true);
+  close(withCleared.netPayAfter, 33000 - 10067.708333333334);
+  assert.equal(clearedTotal({ clearedLoans: [6000, null, NaN, 2000] }), 8000);
+  // Every product counts them, not only top-ups.
+  close(run({ ...base, product: 'advance', amount: 10000, months: 1, clearedLoans: [6000] }).payslip.cleared, 6000);
+});
+
+test('a top-up: allowances off, the previous deduction and cleared loans back on', () => {
+  const { payslip } = run({ product: 'topup', amount: 120000, months: 36, oldBalance: 65208, oldDeduction: 4000, basic: 45000, netPay: 18000, shortTermAllowances: 2000, clearedLoans: [3000] });
+  close(payslip.adjustedNetPay, 18000 - 2000 + 4000 + 3000);
+  close(payslip.variance, 23000 - 15000);
+});
+
+test('a cleared loan\'s deduction must be a number of 0 or more', () => {
+  const base = { amount: 300000, months: 36, basic: 60000, netPay: 25000 };
+  const negative = run({ ...base, clearedLoans: [6000, -1] });
+  assert.match(negative.errors.cleared2, /0 or more/);
+  assert.equal(negative.errors.cleared1, undefined);
+  assert.equal(negative.payslip, null);
+  assert.ok(run({ ...base, clearedLoans: [NaN] }).errors.cleared1);
 });
 
 test('the verdict asks for what is missing', () => {

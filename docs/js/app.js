@@ -5,6 +5,7 @@ import {
   calculate,
   describeRate,
   figure,
+  flatMonthlyRate,
   money,
   monthsText,
   parseAmount,
@@ -83,10 +84,8 @@ function buildHow() {
     let how;
     if (first.method === 'reducing') {
       how = `For the whole loan the interest comes to amount × ${percent(first.yearlyRate / 12)} × (months + 1) ÷ 2. It is spread evenly, so the deduction is the same every month.`;
-    } else if (first.method === 'flat') {
-      how = `Interest is amount × ${percent(first.yearlyRate / 12)} × months.`;
     } else {
-      how = `The ${percent(first.rate)} is charged once, whatever the months.`;
+      how = `Interest is amount × ${percent(flatMonthlyRate(first))} × months.`;
     }
     items.push(`${joinNames(products.map((p) => p.name))}: ${rate}. ${how}`);
   }

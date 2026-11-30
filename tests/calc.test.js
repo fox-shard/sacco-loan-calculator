@@ -119,10 +119,22 @@ test('product loans are 15% a year straight line and skip the shares check', () 
   assert.equal(describeRate(productById('product')), '15% a year (1.25% a month), straight line');
 });
 
-test('a salary advance charges 10% once, whatever the months', () => {
+test('a salary advance charges 10% a month, straight line', () => {
   close(run({ product: 'advance', amount: 20000, months: 1 }).loan.interest, 2000);
-  close(run({ product: 'advance', amount: 20000, months: 3 }).loan.interest, 2000);
+  const threeMonths = run({ product: 'advance', amount: 20000, months: 3 }).loan;
+  close(threeMonths.interest, 6000);
+  close(threeMonths.monthly, 26000 / 3);
+  assert.equal(describeRate(productById('advance')), '10% a month, straight line');
   assert.equal(run({ product: 'advance', amount: 20000, months: 1, shares: 0 }).sharesStatus, 'skipped');
+});
+
+test('the largest salary advance a payslip allows counts 10% for every month', () => {
+  const advance = productById('advance');
+  const room = 11666.67;
+  const most = largestLoanFor(advance, room, 3);
+  assert.ok(monthlyDeduction(advance, most, 3) <= room);
+  assert.ok(monthlyDeduction(advance, most + 1, 3) > room);
+  close(most, Math.floor(room * 3 / 1.3));
 });
 
 test('the 1/3 rule: variance, within variance and loan serviceable', () => {

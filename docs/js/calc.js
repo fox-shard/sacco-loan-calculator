@@ -45,14 +45,19 @@ export function monthsText(months) {
   return months === 1 ? '1 month' : `${months} months`;
 }
 
+/** A straight-line product's rate per month: its monthlyRate, or a twelfth of its yearlyRate. */
+export function flatMonthlyRate(product) {
+  return product.monthlyRate ?? product.yearlyRate / 12;
+}
+
 export function describeRate(product) {
   switch (product.method) {
     case 'reducing':
       return `${percent(product.yearlyRate)} a year on the reducing balance`;
     case 'flat':
-      return `${percent(product.yearlyRate)} a year (${percent(product.yearlyRate / 12)} a month), straight line`;
-    case 'once':
-      return `${percent(product.rate)} of the amount, charged once`;
+      return product.monthlyRate != null
+        ? `${percent(product.monthlyRate)} a month, straight line`
+        : `${percent(product.yearlyRate)} a year (${percent(product.yearlyRate / 12)} a month), straight line`;
     default:
       throw new Error(`Unknown interest method: ${product.method}`);
   }
@@ -64,9 +69,7 @@ export function totalInterest(product, amount, months) {
     case 'reducing':
       return (amount * (product.yearlyRate / 12) * (months + 1)) / 2;
     case 'flat':
-      return amount * (product.yearlyRate / 12) * months;
-    case 'once':
-      return amount * product.rate;
+      return amount * flatMonthlyRate(product) * months;
     default:
       throw new Error(`Unknown interest method: ${product.method}`);
   }

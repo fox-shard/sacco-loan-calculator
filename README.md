@@ -13,12 +13,12 @@ The arithmetic follows the SACCO's own loan spreadsheet. All 231 loan rows in th
 | Normal loan, Educational loan, Emergency loan | 13.5% a year on the reducing balance | Yes |
 | Top-up loan | 13.5% a year on the reducing balance, on the whole new loan | Yes |
 | Product loan | 15% a year (1.25% a month), straight line | No |
-| Salary advance | 10% of the amount, charged once | No |
+| Salary advance | 10% a month, straight line | No |
 
 ## Rules
 
 - **Reducing balance:** interest for the whole loan = amount × 1.125% × (months + 1) ÷ 2, spread evenly, so the deduction is the same every month: (amount + interest) ÷ months.
-- **Straight line:** interest = amount × 1.25% × months.
+- **Straight line:** interest = amount × monthly rate × months: 1.25% for product loans, 10% for salary advances.
 - **Insurance:** amount × (5.03 × months + 21.15) ÷ 6,000. **Processing fee:** 0.5% of the amount. Both come off what the member receives.
 - **Top-up:** the new loan clears the old balance. Interest is on the whole new loan; insurance and the processing fee are on the amount added only.
 - **3 × shares:** all loans together, the new one included, may be up to 3 × shares. When shares fall short, a share boost buys the missing shares out of the loan, plus any share capital still owed, with 10% interest. Product loans and salary advances skip this check.
@@ -26,7 +26,6 @@ The arithmetic follows the SACCO's own loan spreadsheet. All 231 loan rows in th
 
 ### Assumptions to confirm with the SACCO
 
-- A salary advance's 10% is charged once, not per month or per year.
 - Insurance and the processing fee apply to every product, as the spreadsheet charges them on every loan.
 - The 10% boost interest also applies to share capital still owed, as in the spreadsheet.
 

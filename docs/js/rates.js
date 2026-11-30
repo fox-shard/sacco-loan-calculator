@@ -6,8 +6,8 @@
  *   reducing  interest on the reducing balance. For the whole loan it is
  *             amount × (yearly rate ÷ 12) × (months + 1) ÷ 2, spread evenly over
  *             the months, as in the SACCO's loan spreadsheet.
- *   flat      straight line: amount × (yearly rate ÷ 12) × months.
- *   once      straight line, charged once: amount × rate, whatever the months.
+ *   flat      straight line: amount × monthly rate × months. Give the product
+ *             a monthlyRate, or a yearlyRate whose twelfth is the monthly rate.
  */
 export const PRODUCTS = [
   { id: 'normal', name: 'Normal loan', method: 'reducing', yearlyRate: 0.135, checksShares: true, defaultMonths: 36 },
@@ -15,7 +15,7 @@ export const PRODUCTS = [
   { id: 'emergency', name: 'Emergency loan', method: 'reducing', yearlyRate: 0.135, checksShares: true, defaultMonths: 12 },
   { id: 'topup', name: 'Top-up loan', method: 'reducing', yearlyRate: 0.135, checksShares: true, topUp: true, defaultMonths: 36 },
   { id: 'product', name: 'Product loan', method: 'flat', yearlyRate: 0.15, checksShares: false, defaultMonths: 12 },
-  { id: 'advance', name: 'Salary advance', method: 'once', rate: 0.1, checksShares: false, defaultMonths: 1 },
+  { id: 'advance', name: 'Salary advance', method: 'flat', monthlyRate: 0.1, checksShares: false, defaultMonths: 1 },
 ];
 
 export const RULES = {

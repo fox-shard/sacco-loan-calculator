@@ -20,13 +20,13 @@ const LINK_KEYS = {
   amount: 'a', months: 'm', oldBalance: 'ob', oldDeduction: 'od', shares: 's',
   shareCapital: 'cp', basic: 'b', netPay: 'np', shortTermAllowances: 'sa',
 };
-// Loans still owed: one row for each loan product backed by shares, and one for any others.
+// Loans still owed: one row for each loan product backed by shares; any other loans are added by type.
 const LOAN_LINK_KEYS = { normal: 'ln', education: 'le', emergency: 'lm' };
-const LOAN_ROWS = [
-  ...PRODUCTS.filter((product) => product.checksShares && !product.topUp)
-    .map((product) => ({ label: product.name, linkKey: LOAN_LINK_KEYS[product.id] ?? `l${product.id}` })),
-  { label: 'Other loans', linkKey: 'lo' },
-];
+const LOAN_ROWS = PRODUCTS.filter((product) => product.checksShares && !product.topUp)
+  .map((product) => ({ label: product.name, linkKey: LOAN_LINK_KEYS[product.id] ?? `l${product.id}` }));
+// "Add other loan" suggests the SACCO's other products; "Another type" takes any name.
+const OTHER_LOAN_CHOICES = [...PRODUCTS.filter((product) => !product.checksShares).map((product) => product.name), ''];
+const MAX_OTHER_LOANS = 8;
 
 const $ = (id) => document.getElementById(id);
 const form = $('loan-form');
@@ -56,30 +56,105 @@ function isShown(node) {
   return !node.closest('[hidden]');
 }
 
-/* ---------- loans still owed: one row per loan, added up ---------- */
+/* ---------- loans still owed: named rows, and other loans added by type ---------- */
 
 const loanSlots = $('loan-slots');
-const loanInputs = () => [...loanSlots.querySelectorAll('input')];
+const otherRows = $('other-rows');
+const loanInputs = () => [...$('loans').querySelectorAll('input[data-balance]')];
+const otherRowEls = () => [...otherRows.querySelectorAll('.other-row')];
 const isLoanField = (name) => /^loan\d+$/.test(name);
 const fieldNames = () => [...FIELDS, ...loanInputs().map((input) => input.name)];
+const shillings = (amount) => `KSh ${Number.isInteger(amount) ? plain.format(amount) : figure(amount)}`;
+
+function icon(...paths) {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('aria-hidden', 'true');
+  for (const d of paths) {
+    const path = document.createElementNS(svg.namespaceURI, 'path');
+    path.setAttribute('d', d);
+    svg.append(path);
+  }
+  return svg;
+}
+
+function balanceInput(number, describedBy) {
+  const input = el('input');
+  input.id = `loan${number}`;
+  input.name = input.id;
+  input.inputMode = 'decimal';
+  input.dataset.balance = '';
+  input.setAttribute('aria-describedby', `${describedBy} ${input.id}-error`);
+  const wrap = el('div', 'input-wrap', input);
+  wrap.dataset.prefix = 'KSh';
+  return { input, wrap };
+}
+
+function errorLine(number) {
+  const error = el('p', 'error');
+  error.id = `loan${number}-error`;
+  error.hidden = true;
+  return error;
+}
 
 function buildLoanRows() {
   loanSlots.replaceChildren(...LOAN_ROWS.map((row, index) => {
-    const name = `loan${index + 1}`;
-    const input = el('input');
-    input.id = name;
-    input.name = name;
-    input.inputMode = 'decimal';
-    input.setAttribute('aria-describedby', `loans-hint ${name}-error`);
-    const wrap = el('div', 'input-wrap', input);
-    wrap.dataset.prefix = 'KSh';
+    const { input, wrap } = balanceInput(index + 1, 'loans-hint');
     const label = el('label', '', row.label);
-    label.htmlFor = name;
-    const error = el('p', 'error');
-    error.id = `${name}-error`;
-    error.hidden = true;
-    return el('div', 'field loan-slot', label, wrap, error);
+    label.htmlFor = input.id;
+    return el('div', 'field loan-slot', label, wrap, errorLine(index + 1));
   }));
+}
+
+function buildOtherLoanMenu() {
+  $('add-loan-menu').replaceChildren(...OTHER_LOAN_CHOICES.map((name) => {
+    const button = el('button', '', name || 'Another type');
+    button.type = 'button';
+    button.dataset.name = name;
+    return button;
+  }));
+}
+
+function otherRow(number, name, value) {
+  const type = el('input');
+  type.className = 'other-type';
+  type.value = name;
+  type.maxLength = 40;
+  type.autocomplete = 'off';
+  type.setAttribute('aria-label', 'Type of loan');
+  const { input, wrap } = balanceInput(number, 'other-loans-title');
+  input.value = value;
+  input.setAttribute('aria-label', 'Balance');
+  const remove = el('button', 'remove-loan', icon('M6 6l12 12M18 6 6 18'));
+  remove.type = 'button';
+  remove.setAttribute('aria-label', 'Remove this loan');
+  return el('div', 'other-row', type, wrap, remove, errorLine(number));
+}
+
+/** The other loans, in order: [{ name, value }]. */
+function otherLoans() {
+  return otherRowEls().map((row) => ({
+    name: row.querySelector('.other-type').value.trim(),
+    value: row.querySelector('input[data-balance]').value,
+  }));
+}
+
+/** Lays out the other loans, numbered on from the named rows. */
+function setOtherLoans(loans) {
+  const first = LOAN_ROWS.length + 1;
+  const kept = loans.slice(0, MAX_OTHER_LOANS);
+  otherRows.replaceChildren(...kept.map((loan, index) => {
+    const amount = parseAmount(loan.value);
+    const shown = Number.isFinite(amount) && amount >= 0 ? plain.format(amount) : (loan.value ?? '');
+    return otherRow(first + index, loan.name ?? '', shown);
+  }));
+  for (const name of [...touched]) {
+    if (isLoanField(name) && Number(name.slice(4)) >= first) touched.delete(name);
+  }
+  loanInputs().slice(LOAN_ROWS.length).forEach((input) => { if (input.value) touched.add(input.name); });
+  $('other-head').hidden = kept.length === 0;
+  $('add-loan').hidden = kept.length >= MAX_OTHER_LOANS;
+  $('add-loan').open = false;
 }
 
 /* ---------- building the page from rates.js ---------- */
@@ -126,8 +201,9 @@ function updateForm(result) {
   $('loans-hint').textContent = product.topUp
     ? 'Balance of each loan you keep, not counting the one being topped up.'
     : 'Balance of each loan you have now. Leave empty if none.';
-  const { total } = loansTotal(readInput());
-  $('loans-total').textContent = `KSh ${Number.isInteger(total) ? plain.format(total) : figure(total)}`;
+  const balances = loanInputs().map((input) => parseAmount(input.value));
+  $('loans-total').textContent = shillings(loansTotal({ otherLoans: balances }).total);
+  $('other-total').textContent = shillings(loansTotal({ otherLoans: balances.slice(LOAN_ROWS.length) }).total);
   $('months-wrap').dataset.suffix = parseAmount(form.elements.months.value) === 1 ? 'month' : 'months';
 
   for (const name of fieldNames()) {
@@ -343,10 +419,14 @@ function linkToThisPage() {
     const value = input[name];
     if (value != null && Number.isFinite(value) && isShown(form.elements[name])) params.set(LINK_KEYS[name], String(value));
   }
-  loanInputs().forEach((loan, index) => {
+  loanInputs().slice(0, LOAN_ROWS.length).forEach((loan, index) => {
     const value = parseAmount(loan.value);
     if (value != null && Number.isFinite(value) && value > 0 && isShown(loan)) params.set(LOAN_ROWS[index].linkKey, String(value));
   });
+  for (const loan of otherLoans()) {
+    const value = parseAmount(loan.value);
+    if (value != null && Number.isFinite(value) && value > 0 && isShown($('loans'))) params.append('lx', `${loan.name}~${value}`);
+  }
   return `${location.href.split('#')[0]}#${params}`;
 }
 
@@ -374,17 +454,20 @@ function loadFromLink() {
     form.elements[name].value = name === 'months' ? String(value) : plain.format(value);
     touched.add(name);
   }
-  loanInputs().forEach((loan, index) => {
-    let value = parseAmount(params.get(LOAN_ROWS[index].linkKey));
-    // Older links carried every loan as "ol": those count as other loans.
-    const older = params.getAll('ol').map(parseAmount).filter((v) => Number.isFinite(v));
-    if (index === LOAN_ROWS.length - 1 && older.length) {
-      value = (Number.isFinite(value) ? value : 0) + older.reduce((sum, v) => sum + v, 0);
-    }
+  loanInputs().slice(0, LOAN_ROWS.length).forEach((loan, index) => {
+    const value = parseAmount(params.get(LOAN_ROWS[index].linkKey));
     if (value == null || !Number.isFinite(value)) return;
     loan.value = plain.format(value);
     touched.add(loan.name);
   });
+  const others = params.getAll('lx').map((entry) => {
+    const cut = entry.lastIndexOf('~');
+    return { name: entry.slice(0, cut).trim(), value: entry.slice(cut + 1) };
+  });
+  // Older links: one "Other loans" figure (lo), or every loan as "ol".
+  for (const key of ['lo', 'ol']) for (const value of params.getAll(key)) others.push({ name: 'Other loan', value });
+  const usable = others.filter((loan) => Number.isFinite(parseAmount(loan.value)));
+  if (usable.length) setOtherLoans(usable);
   monthsEdited = params.has(LINK_KEYS.months);
   return true;
 }
@@ -396,6 +479,7 @@ function setPrintDate() {
 function clearAll() {
   form.reset();
   touched.clear();
+  setOtherLoans([]);
   monthsEdited = false;
   form.elements.months.value = productById(form.elements.product.value).defaultMonths;
   history.replaceState(null, '', location.href.split('#')[0]);
@@ -408,6 +492,8 @@ function clearAll() {
 
 buildProducts();
 buildLoanRows();
+buildOtherLoanMenu();
+setOtherLoans([]);
 $('shareCapital-hint').textContent = `Minimum ${money(RULES.minShareCapital, 0)}. Leave empty if paid up.`;
 if (!loadFromLink() || !monthsEdited) {
   form.elements.months.value = productById(form.elements.product.value).defaultMonths;
@@ -429,6 +515,38 @@ form.addEventListener('focusout', (event) => {
   touched.add(event.target.name);
   prettify(event.target);
   render();
+});
+
+$('add-loan-menu').addEventListener('click', (event) => {
+  const choice = event.target.closest('button[data-name]');
+  if (!choice) return;
+  setOtherLoans([...otherLoans(), { name: choice.dataset.name, value: '' }]);
+  const row = otherRowEls().at(-1);
+  // A named choice is ready for its balance; "Another type" asks for the name first.
+  (choice.dataset.name ? row.querySelector('input[data-balance]') : row.querySelector('.other-type')).focus();
+  render();
+});
+otherRows.addEventListener('click', (event) => {
+  const button = event.target.closest('.remove-loan');
+  if (!button) return;
+  const index = otherRowEls().indexOf(button.closest('.other-row'));
+  const loans = otherLoans();
+  loans.splice(index, 1);
+  setOtherLoans(loans);
+  const rows = otherRowEls();
+  const next = rows[Math.min(index, rows.length - 1)];
+  if (next) next.querySelector('input[data-balance]').focus();
+  else $('add-loan').querySelector('summary').focus();
+  render();
+});
+// The list of loans closes on a click elsewhere, or on Escape.
+document.addEventListener('click', (event) => {
+  if ($('add-loan').open && !$('add-loan').contains(event.target)) $('add-loan').open = false;
+});
+$('add-loan').addEventListener('keydown', (event) => {
+  if (event.key !== 'Escape' || !$('add-loan').open) return;
+  $('add-loan').open = false;
+  $('add-loan').querySelector('summary').focus();
 });
 
 // Printing with the schedule open prints the schedule; otherwise the loan sheet.

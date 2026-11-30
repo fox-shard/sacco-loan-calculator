@@ -98,8 +98,20 @@
                 <legend>Loans still owed</legend>
                 <p class="hint" id="loans-hint">Balance of each loan you have now. Leave empty if none.</p>
                 <div class="loan-slots" id="loan-slots"></div>
+                <div class="other-loans">
+                  <p class="other-loans-title" id="other-loans-title">Other loans <span class="other-total" id="other-total">KSh 0</span></p>
+                  <div class="other-head" id="other-head" aria-hidden="true" hidden><span>Type of loan</span><span>Balance</span></div>
+                  <div class="other-rows" id="other-rows"></div>
+                  <details class="add-loan" id="add-loan">
+                    <summary>
+                      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+                      Add other loan
+                    </summary>
+                    <div class="add-loan-menu" id="add-loan-menu"></div>
+                  </details>
+                </div>
                 <div class="loans-foot">
-                  <p class="loans-total">Total outstanding <output id="loans-total" for="loan-slots">KSh 0</output></p>
+                  <p class="loans-total">Total outstanding <output id="loans-total" for="loan-slots other-rows">KSh 0</output></p>
                 </div>
               </fieldset>
             </div>

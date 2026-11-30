@@ -1,0 +1,7 @@
+node_modules/
+*.log
+.DS_Store
+# Loan spreadsheets hold members' names: keep them out of this public repository.
+*.xlsx
+*.xls
+*.csv

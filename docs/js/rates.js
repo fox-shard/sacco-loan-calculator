@@ -1,0 +1,34 @@
+/*
+ * Every rate and rule the calculator uses.
+ * Change a number here and the page, the print-out and the explanations follow.
+ *
+ * Interest methods:
+ *   reducing  interest on the reducing balance. For the whole loan it is
+ *             amount × (yearly rate ÷ 12) × (months + 1) ÷ 2, spread evenly over
+ *             the months, as in the SACCO's loan spreadsheet.
+ *   flat      straight line: amount × (yearly rate ÷ 12) × months.
+ *   once      straight line, charged once: amount × rate, whatever the months.
+ */
+export const PRODUCTS = [
+  { id: 'normal', name: 'Normal loan', method: 'reducing', yearlyRate: 0.135, checksShares: true, defaultMonths: 36 },
+  { id: 'education', name: 'Educational loan', method: 'reducing', yearlyRate: 0.135, checksShares: true, defaultMonths: 12 },
+  { id: 'emergency', name: 'Emergency loan', method: 'reducing', yearlyRate: 0.135, checksShares: true, defaultMonths: 12 },
+  { id: 'topup', name: 'Top-up loan', method: 'reducing', yearlyRate: 0.135, checksShares: true, topUp: true, defaultMonths: 36 },
+  { id: 'product', name: 'Product loan', method: 'flat', yearlyRate: 0.15, checksShares: false, defaultMonths: 12 },
+  { id: 'advance', name: 'Salary advance', method: 'once', rate: 0.1, checksShares: false, defaultMonths: 1 },
+];
+
+export const RULES = {
+  // All loans together, the new one included, may be up to this many times the member's shares.
+  sharesMultiplier: 3,
+  // Interest on a share boost; the boost and this interest come out of the loan.
+  boostInterestRate: 0.1,
+  // Processing fee, as a share of the amount (for a top-up, of the amount added).
+  processingFeeRate: 0.005,
+  // Insurance = amount × (perMonth × months + fixed) ÷ divisor (for a top-up, on the amount added).
+  insurance: { perMonth: 5.03, fixed: 21.15, divisor: 6000 },
+  // After the new deduction, net pay must stay above this share of basic salary.
+  netPayFloor: 1 / 3,
+  maxMonths: 120,
+  maxAmount: 100_000_000,
+};

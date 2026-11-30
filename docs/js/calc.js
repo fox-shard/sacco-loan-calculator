@@ -1,0 +1,305 @@
+// The loan arithmetic. No DOM here, so the tests can run it in Node.
+import { PRODUCTS, RULES } from './rates.js';
+
+export { PRODUCTS, RULES };
+
+// Half a cent: differences smaller than this are rounding noise.
+const EPS = 0.005;
+
+const DIGITS = 'Use digits only, for example 25,000.';
+const MONTHS = `Enter whole months, from 1 to ${RULES.maxMonths}.`;
+
+const twoPlaces = new Intl.NumberFormat('en-KE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const wholeShillings = new Intl.NumberFormat('en-KE', { maximumFractionDigits: 0 });
+
+export function productById(id) {
+  return PRODUCTS.find((product) => product.id === id) ?? PRODUCTS[0];
+}
+
+/** "150,000" or " KSh 1,500.50 " → number; empty → null; anything else → NaN. */
+export function parseAmount(text) {
+  if (text == null) return null;
+  const compact = String(text).replace(/ksh|kes|[\s,]/gi, '');
+  if (compact === '') return null;
+  return /^-?(\d+\.?\d*|\.\d+)$/.test(compact) ? Number(compact) : NaN;
+}
+
+/** 0.135 → "13.5%" */
+export function percent(rate) {
+  return `${Number((rate * 100).toFixed(4))}%`;
+}
+
+/** 10067.708 → "10,067.71" */
+export function figure(amount) {
+  return twoPlaces.format(Math.abs(amount) < EPS ? 0 : amount);
+}
+
+/** 10067.708 → "KSh 10,067.71"; negatives get a minus sign. */
+export function money(amount, decimals = 2) {
+  const value = Math.abs(amount) < EPS ? 0 : amount;
+  const digits = decimals === 0 ? wholeShillings.format(Math.abs(value)) : twoPlaces.format(Math.abs(value));
+  return `${value < 0 ? '−' : ''}KSh ${digits}`;
+}
+
+export function monthsText(months) {
+  return months === 1 ? '1 month' : `${months} months`;
+}
+
+export function describeRate(product) {
+  switch (product.method) {
+    case 'reducing':
+      return `${percent(product.yearlyRate)} a year on the reducing balance`;
+    case 'flat':
+      return `${percent(product.yearlyRate)} a year (${percent(product.yearlyRate / 12)} a month), straight line`;
+    case 'once':
+      return `${percent(product.rate)} of the amount, charged once`;
+    default:
+      throw new Error(`Unknown interest method: ${product.method}`);
+  }
+}
+
+/** Interest for the whole loan. */
+export function totalInterest(product, amount, months) {
+  switch (product.method) {
+    case 'reducing':
+      return (amount * (product.yearlyRate / 12) * (months + 1)) / 2;
+    case 'flat':
+      return amount * (product.yearlyRate / 12) * months;
+    case 'once':
+      return amount * product.rate;
+    default:
+      throw new Error(`Unknown interest method: ${product.method}`);
+  }
+}
+
+/** The same deduction every month: (amount + interest) ÷ months. */
+export function monthlyDeduction(product, amount, months) {
+  return (amount + totalInterest(product, amount, months)) / months;
+}
+
+export function insurance(amount, months) {
+  const { perMonth, fixed, divisor } = RULES.insurance;
+  return (amount * (perMonth * months + fixed)) / divisor;
+}
+
+export function processingFee(amount) {
+  return amount * RULES.processingFeeRate;
+}
+
+/** The largest whole-shilling loan whose monthly deduction fits in `room`. */
+export function largestLoanFor(product, room, months) {
+  if (!(room > 0)) return 0;
+  let amount = Math.floor(room / monthlyDeduction(product, 1, months));
+  while (amount > 0 && monthlyDeduction(product, amount, months) > room + 1e-9) amount -= 1;
+  return amount;
+}
+
+function numberError(value, { above = false } = {}) {
+  if (!Number.isFinite(value)) return DIGITS;
+  if (above && value <= 0) return 'Enter more than 0.';
+  if (value < 0) return 'Enter 0 or more.';
+  return null;
+}
+
+function validate(product, input) {
+  const errors = {};
+  const { amount, months } = input;
+
+  if (amount == null) errors.amount = 'Enter the amount, for example 150,000.';
+  else if (numberError(amount, { above: true })) errors.amount = numberError(amount, { above: true });
+  else if (amount > RULES.maxAmount) errors.amount = `Enter an amount up to ${money(RULES.maxAmount, 0)}.`;
+
+  if (months == null) errors.months = 'Enter the number of months.';
+  else if (!Number.isInteger(months) || months < 1 || months > RULES.maxMonths) errors.months = MONTHS;
+
+  if (product.topUp) {
+    const { oldBalance, oldDeduction } = input;
+    if (oldBalance == null) errors.oldBalance = 'Enter the balance of the loan being topped up.';
+    else if (numberError(oldBalance)) errors.oldBalance = numberError(oldBalance);
+    else if (!errors.amount && oldBalance >= amount) errors.oldBalance = 'The new loan must be more than the balance it clears.';
+    if (oldDeduction != null && numberError(oldDeduction)) errors.oldDeduction = numberError(oldDeduction);
+  }
+
+  if (product.checksShares) {
+    for (const name of ['shares', 'otherLoans', 'shareCapitalOwed']) {
+      if (input[name] != null && numberError(input[name])) errors[name] = numberError(input[name]);
+    }
+  }
+
+  if (input.basic != null && numberError(input.basic, { above: true })) {
+    errors.basic = Number.isFinite(input.basic) ? 'Enter a basic salary above 0.' : DIGITS;
+  }
+  if (input.netPay != null && numberError(input.netPay)) errors.netPay = numberError(input.netPay);
+  return errors;
+}
+
+function sharesCheck(product, input, errors, loan) {
+  if (!product.checksShares) return { status: 'skipped', shares: null };
+  if (input.shares == null || errors.shares || errors.otherLoans || errors.shareCapitalOwed) return { status: 'missing', shares: null };
+
+  const others = input.otherLoans ?? 0;
+  const capitalOwed = input.shareCapitalOwed ?? 0;
+  const limit = input.shares * RULES.sharesMultiplier;
+  // For a top-up the new loan replaces the old one, so its full amount counts.
+  const newTotal = others + loan.amount;
+  const required = newTotal / RULES.sharesMultiplier;
+  const shortfall = Math.max(0, required - input.shares);
+  const boostBase = shortfall + capitalOwed;
+  const boostInterest = boostBase * RULES.boostInterestRate;
+  const boost = boostBase + boostInterest;
+  const shares = {
+    shares: input.shares,
+    others,
+    capitalOwed,
+    limit,
+    newTotal,
+    required,
+    shortfall,
+    boostBase,
+    boostInterest,
+    boost,
+    withinLimit: newTotal <= limit + EPS,
+    maxWithoutBoost: Math.max(0, limit - others),
+  };
+  let status = 'pass';
+  if (boost > EPS) status = loan.payout - boost < -EPS ? 'fail' : 'boost';
+  return { status, shares };
+}
+
+function payslipCheck(product, input, errors, loan) {
+  if (input.basic == null || input.netPay == null || errors.basic || errors.netPay || errors.oldDeduction) {
+    return { status: 'missing', payslip: null };
+  }
+  const third = input.basic * RULES.netPayFloor;
+  // A top-up replaces the old loan, so its deduction stops and that pay is free again.
+  const freed = product.topUp ? (input.oldDeduction ?? 0) : 0;
+  const variance = input.netPay + freed - third;
+  const within = loan.monthly <= variance + EPS;
+  const payslip = {
+    basic: input.basic,
+    third,
+    netPay: input.netPay,
+    freed,
+    variance,
+    deduction: loan.monthly,
+    netPayAfter: input.netPay + freed - loan.monthly,
+    within,
+    serviceable: largestLoanFor(product, variance, loan.months),
+  };
+  return { status: within ? 'pass' : 'fail', payslip };
+}
+
+function verdictFor(result) {
+  const { product, loan, shares, payslip, sharesStatus, payslipStatus } = result;
+  if (!loan) {
+    return { tone: 'empty', title: 'Waiting for figures', text: 'Enter the amount and the months to fill in this sheet.' };
+  }
+  if (payslipStatus === 'fail') {
+    return {
+      tone: 'fail',
+      title: 'Too big for the payslip',
+      text: `Net pay would drop to ${money(payslip.netPayAfter)}, below 1/3 of basic (${money(payslip.third)}). Up to ${money(payslip.serviceable, 0)} fits over ${monthsText(loan.months)}.`,
+    };
+  }
+  if (sharesStatus === 'fail') {
+    return {
+      tone: 'fail',
+      title: 'Boost is more than the pay-out',
+      text: `The share boost of ${money(shares.boost)} is more than the ${money(loan.payout)} this loan pays out.`,
+    };
+  }
+  const sharesRule = `${RULES.sharesMultiplier} × shares`;
+  if (sharesStatus === 'missing' && payslipStatus === 'missing') {
+    return { tone: 'incomplete', title: 'Not checked yet', text: `Add your shares, basic salary and net pay to check the ${sharesRule} and 1/3 rules.` };
+  }
+  if (sharesStatus === 'missing') {
+    return { tone: 'incomplete', title: 'Shares not checked yet', text: `Add your shares to check the ${sharesRule} rule.` };
+  }
+  if (payslipStatus === 'missing') {
+    return { tone: 'incomplete', title: 'Payslip not checked yet', text: 'Add basic salary and net pay to check the 1/3 rule.' };
+  }
+  if (sharesStatus === 'boost') {
+    return {
+      tone: 'boost',
+      title: 'Fits with a share boost',
+      text: `${money(shares.boost)} goes to shares first (${money(shares.boostBase)} plus ${percent(RULES.boostInterestRate)} interest), so you receive ${money(result.netTakeHome)}.`,
+    };
+  }
+  return {
+    tone: 'ok',
+    title: 'Fits the rules',
+    text: sharesStatus === 'skipped'
+      ? `Within the 1/3 payslip rule. ${product.name}s don't depend on shares.`
+      : `Within ${sharesRule} and the 1/3 payslip rule.`,
+  };
+}
+
+/**
+ * Works out a loan from the form's numbers (null for an empty field, NaN for text that is not a number).
+ * input: { product, amount, months, oldBalance, oldDeduction, shares, otherLoans, shareCapitalOwed, basic, netPay }
+ */
+export function calculate(input) {
+  const product = productById(input.product);
+  const errors = validate(product, input);
+  const result = {
+    product,
+    errors,
+    loan: null,
+    shares: null,
+    payslip: null,
+    sharesStatus: product.checksShares ? 'missing' : 'skipped',
+    payslipStatus: 'missing',
+    netTakeHome: null,
+  };
+
+  if (!errors.amount && !errors.months && !errors.oldBalance) {
+    const { amount, months } = input;
+    const interest = totalInterest(product, amount, months);
+    // Insurance and the processing fee are charged on the money paid out:
+    // for a top-up, only the amount added to the old balance.
+    const added = product.topUp ? amount - input.oldBalance : amount;
+    const charges = { insurance: insurance(added, months), processingFee: processingFee(added) };
+    result.loan = {
+      amount,
+      months,
+      interest,
+      total: amount + interest,
+      monthly: (amount + interest) / months,
+      monthlyPrincipal: amount / months,
+      monthlyInterest: interest / months,
+      oldBalance: product.topUp ? input.oldBalance : null,
+      added,
+      ...charges,
+      payout: added - charges.insurance - charges.processingFee,
+    };
+
+    const sharesResult = sharesCheck(product, input, errors, result.loan);
+    result.sharesStatus = sharesResult.status;
+    result.shares = sharesResult.shares;
+
+    const payslipResult = payslipCheck(product, input, errors, result.loan);
+    result.payslipStatus = payslipResult.status;
+    result.payslip = payslipResult.payslip;
+
+    result.netTakeHome = result.loan.payout - (result.shares?.boost ?? 0);
+  }
+
+  result.verdict = verdictFor(result);
+  return result;
+}
+
+/** Month-by-month rows: the same deduction every month, principal balance after each one. */
+export function schedule(loan) {
+  const rows = [];
+  for (let month = 1; month <= loan.months; month += 1) {
+    const balance = loan.amount - loan.monthlyPrincipal * month;
+    rows.push({
+      month,
+      principal: loan.monthlyPrincipal,
+      interest: loan.monthlyInterest,
+      deduction: loan.monthly,
+      balance: Math.abs(balance) < EPS ? 0 : balance,
+    });
+  }
+  return rows;
+}

@@ -1,0 +1,233 @@
+<!doctype html>
+<html lang="en-KE">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'; object-src 'none'">
+  <title>SACCO Loan Calculator</title>
+  <meta name="description" content="Free SACCO loan calculator: monthly deduction, insurance, processing fee, what you receive, the share boost for the 3 × shares rule, top-ups and the payslip 1/3 rule.">
+  <link rel="canonical" href="https://fox-shard.github.io/sacco-loan-calculator/">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#e8edf0" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#101417" media="(prefers-color-scheme: dark)">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="SACCO Loan Calculator">
+  <meta property="og:description" content="Monthly deduction, what you receive, the share boost and the payslip 1/3 rule, worked out the way the credit committee does.">
+  <meta property="og:url" content="https://fox-shard.github.io/sacco-loan-calculator/">
+  <meta property="og:image" content="https://fox-shard.github.io/sacco-loan-calculator/og-image.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="A loan sheet showing a monthly deduction, insurance, processing fee and what the member receives.">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <link rel="preload" href="fonts/PublicSans-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="css/styles.css">
+  <script type="module" src="js/app.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#amount">Skip to the amount</a>
+
+  <main class="wrap">
+    <header class="intro">
+      <h1>SACCO loan calculator</h1>
+      <p>Work out the monthly deduction, what you receive, any share boost and the payslip <span class="frac">1/3</span> rule, the same way the credit committee does.</p>
+    </header>
+
+    <noscript><p class="noscript">This calculator needs JavaScript. Turn it on in your browser and reload the page.</p></noscript>
+
+    <div class="layout">
+      <form id="loan-form" class="loan-form" novalidate autocomplete="off">
+        <fieldset class="group">
+          <legend>Loan product</legend>
+          <div class="products" id="products"></div>
+        </fieldset>
+
+        <fieldset class="group">
+          <legend>Loan</legend>
+          <div class="fields">
+            <div class="field">
+              <label for="amount" id="amount-label">Amount</label>
+              <p class="hint" id="amount-hint" hidden>Including the old balance it clears.</p>
+              <div class="input-wrap" data-prefix="KSh">
+                <input id="amount" name="amount" inputmode="decimal" aria-describedby="amount-hint amount-error">
+              </div>
+              <p class="error" id="amount-error" hidden></p>
+            </div>
+            <div class="field">
+              <label for="months">Repayment period</label>
+              <div class="input-wrap" id="months-wrap" data-suffix="months">
+                <input id="months" name="months" inputmode="numeric" aria-describedby="months-error">
+              </div>
+              <p class="error" id="months-error" hidden></p>
+            </div>
+            <div class="field" data-topup hidden>
+              <label for="oldBalance">Balance of the loan being topped up</label>
+              <div class="input-wrap" data-prefix="KSh">
+                <input id="oldBalance" name="oldBalance" inputmode="decimal" aria-describedby="oldBalance-error">
+              </div>
+              <p class="error" id="oldBalance-error" hidden></p>
+            </div>
+            <div class="field" data-topup hidden>
+              <label for="oldDeduction">Its monthly deduction now</label>
+              <p class="hint" id="oldDeduction-hint">Optional. It stops when the top-up starts.</p>
+              <div class="input-wrap" data-prefix="KSh">
+                <input id="oldDeduction" name="oldDeduction" inputmode="decimal" aria-describedby="oldDeduction-hint oldDeduction-error">
+              </div>
+              <p class="error" id="oldDeduction-error" hidden></p>
+            </div>
+          </div>
+        </fieldset>
+
+        <fieldset class="group">
+          <legend>Shares</legend>
+          <p class="group-note" id="shares-skip" hidden></p>
+          <div class="fields" id="shares-fields">
+            <div class="field">
+              <label for="shares">Shares (deposits)</label>
+              <div class="input-wrap" data-prefix="KSh">
+                <input id="shares" name="shares" inputmode="decimal" aria-describedby="shares-error">
+              </div>
+              <p class="error" id="shares-error" hidden></p>
+            </div>
+            <div class="field">
+              <label for="otherLoans">Other loans still owed</label>
+              <p class="hint" id="otherLoans-hint">Balances of SACCO loans you keep.</p>
+              <div class="input-wrap" data-prefix="KSh">
+                <input id="otherLoans" name="otherLoans" inputmode="decimal" aria-describedby="otherLoans-hint otherLoans-error">
+              </div>
+              <p class="error" id="otherLoans-error" hidden></p>
+            </div>
+            <div class="field">
+              <label for="shareCapitalOwed">Share capital still owed</label>
+              <p class="hint" id="shareCapitalOwed-hint">Optional. It is added to the share boost.</p>
+              <div class="input-wrap" data-prefix="KSh">
+                <input id="shareCapitalOwed" name="shareCapitalOwed" inputmode="decimal" aria-describedby="shareCapitalOwed-hint shareCapitalOwed-error">
+              </div>
+              <p class="error" id="shareCapitalOwed-error" hidden></p>
+            </div>
+          </div>
+        </fieldset>
+
+        <fieldset class="group">
+          <legend>Payslip</legend>
+          <div class="fields">
+            <div class="field">
+              <label for="basic">Basic salary</label>
+              <p class="hint" id="basic-hint">Monthly, before allowances.</p>
+              <div class="input-wrap" data-prefix="KSh">
+                <input id="basic" name="basic" inputmode="decimal" aria-describedby="basic-hint basic-error">
+              </div>
+              <p class="error" id="basic-error" hidden></p>
+            </div>
+            <div class="field">
+              <label for="netPay">Net pay now</label>
+              <p class="hint" id="netPay-hint">From your latest payslip, before this loan.</p>
+              <div class="input-wrap" data-prefix="KSh">
+                <input id="netPay" name="netPay" inputmode="decimal" aria-describedby="netPay-hint netPay-error">
+              </div>
+              <p class="error" id="netPay-error" hidden></p>
+            </div>
+          </div>
+        </fieldset>
+      </form>
+
+      <section class="sheet" id="sheet" aria-labelledby="sheet-title">
+        <div class="print-only print-head">
+          <p class="print-title">SACCO loan calculation</p>
+          <p>Worked out on <span id="print-date"></span></p>
+          <p class="print-fill">Member's name <span class="blank"></span> P/No. <span class="blank short"></span></p>
+        </div>
+
+        <header class="sheet-head">
+          <h2 id="sheet-title">Normal loan</h2>
+          <p id="sheet-rate"></p>
+        </header>
+
+        <div class="verdict" id="verdict" data-tone="empty">
+          <p class="stamp" id="verdict-title">Waiting for figures</p>
+          <p class="verdict-text" id="verdict-text"></p>
+        </div>
+
+        <div class="headline" id="headline">
+          <p class="headline-label">Monthly deduction</p>
+          <p class="headline-figure" id="v-monthly">—</p>
+          <p class="headline-for" id="v-monthly-for">every month</p>
+        </div>
+
+        <section class="block" aria-labelledby="h-repay">
+          <h3 id="h-repay">Repayment</h3>
+          <dl class="lines" id="lines-repay"></dl>
+        </section>
+
+        <section class="block" aria-labelledby="h-payout">
+          <h3 id="h-payout">What you receive</h3>
+          <dl class="lines" id="lines-payout"></dl>
+        </section>
+
+        <section class="block" aria-labelledby="h-shares">
+          <h3 id="h-shares">Shares: the 3 × rule</h3>
+          <p class="block-note" id="note-shares" hidden></p>
+          <dl class="lines" id="lines-shares"></dl>
+        </section>
+
+        <section class="block" aria-labelledby="h-payslip">
+          <h3 id="h-payslip">Payslip: the <span class="frac">1/3</span> rule</h3>
+          <p class="block-note" id="note-payslip" hidden></p>
+          <dl class="lines" id="lines-payslip"></dl>
+        </section>
+
+        <div class="sheet-actions">
+          <button type="button" class="btn" id="btn-print">Print for the committee</button>
+          <button type="button" class="btn btn-quiet" id="btn-link">Copy link</button>
+          <button type="button" class="btn btn-quiet" id="btn-clear">Clear</button>
+          <p class="action-status" id="action-status" role="status"></p>
+        </div>
+
+        <details class="schedule" id="schedule">
+          <summary>Month-by-month schedule</summary>
+          <div class="table-wrap">
+            <table>
+              <caption class="visually-hidden">Repayment schedule in shillings</caption>
+              <thead>
+                <tr><th scope="col">Month</th><th scope="col">Principal</th><th scope="col">Interest</th><th scope="col">Deduction</th><th scope="col">Balance after</th></tr>
+              </thead>
+              <tbody id="schedule-body"></tbody>
+            </table>
+          </div>
+        </details>
+
+        <div class="print-only print-decision">
+          <h3>Credit committee</h3>
+          <p class="print-boxes">Loan <span class="box"></span> Approved <span class="box"></span> Rejected <span class="box"></span> Deferred <span class="box"></span> Amended</p>
+          <p class="print-fill">Comments <span class="blank"></span></p>
+          <p class="print-fill">Loan approved KSh <span class="blank"></span> Rate <span class="blank short"></span> Period <span class="blank short"></span> months</p>
+          <p class="print-fill">Signed <span class="blank"></span> Date <span class="blank short"></span></p>
+        </div>
+      </section>
+    </div>
+
+    <section class="how" aria-labelledby="how-title">
+      <details>
+        <summary><h2 id="how-title">How the figures are worked out</h2></summary>
+        <ul id="how-list"></ul>
+      </details>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap">
+      <p>Free to use. Figures are for planning; your SACCO's loan statement is final. Nothing you type leaves this page.</p>
+      <p>Built by <a href="https://foxshard.com">FoxShard</a></p>
+    </div>
+  </footer>
+
+  <div class="peek" id="peek" hidden>
+    <p><span class="peek-label">Monthly deduction</span> <span class="peek-value" id="peek-monthly"></span></p>
+    <p><span class="peek-label">You receive</span> <span class="peek-value" id="peek-receive"></span></p>
+    <a class="peek-link" href="#sheet">Details</a>
+  </div>
+
+  <p class="visually-hidden" id="announcer" aria-live="polite"></p>
+</body>
+</html>

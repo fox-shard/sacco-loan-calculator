@@ -1,0 +1,214 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  PRODUCTS,
+  calculate,
+  describeRate,
+  largestLoanFor,
+  money,
+  monthlyDeduction,
+  parseAmount,
+  productById,
+  schedule,
+} from '../docs/js/calc.js';
+
+const close = (actual, expected, message) => assert.ok(Math.abs(actual - expected) < 1e-6, `${message ?? ''} expected ${expected}, got ${actual}`);
+
+const run = (fields) => calculate({
+  product: 'normal',
+  amount: null,
+  months: null,
+  oldBalance: null,
+  oldDeduction: null,
+  shares: null,
+  otherLoans: null,
+  shareCapitalOwed: null,
+  basic: null,
+  netPay: null,
+  ...fields,
+});
+
+test('a normal loan matches the spreadsheet row for 300,000 over 36 months', () => {
+  const { loan } = run({ amount: 300000, months: 36 });
+  close(loan.interest, 62437.5, 'interest');
+  close(loan.monthlyPrincipal, 8333.333333333334, 'principal deduction');
+  close(loan.monthlyInterest, 1734.375, 'interest deduction');
+  close(loan.monthly, 10067.708333333334, 'monthly deduction');
+  close(loan.total, 362437.5, 'total loan');
+  close(loan.insurance, 10111.5, 'insurance');
+  close(loan.processingFee, 1500, 'processing fee');
+  close(loan.payout, 288388.5, 'take-home');
+});
+
+test('more spreadsheet rows: 150,000 over 12 and 312,890 over 36', () => {
+  const short = run({ amount: 150000, months: 12 }).loan;
+  close(short.interest, 10968.75);
+  close(short.monthlyInterest, 914.0625);
+
+  const long = run({ amount: 312890, months: 36 }).loan;
+  close(long.interest, 65120.23125);
+  close(long.monthly, 10500.284201388888);
+  close(long.insurance, 10545.95745);
+  close(long.processingFee, 1564.45);
+});
+
+test('the share boost example: 150,000 with no shares and 6,000 share capital owed', () => {
+  const result = run({ amount: 150000, months: 36, shares: 0, otherLoans: 0, shareCapitalOwed: 6000 });
+  close(result.loan.payout, 144194.25, 'take-home amount');
+  close(result.shares.required, 50000, 'shares required');
+  close(result.shares.boostBase, 56000, 'deficit');
+  close(result.shares.boostInterest, 5600, 'interest');
+  close(result.shares.boost, 61600, 'total to boost with');
+  close(result.netTakeHome, 82594.25, 'net take home');
+  assert.equal(result.sharesStatus, 'boost');
+});
+
+test('no boost when shares cover 3 × all loans', () => {
+  const result = run({ amount: 200000, months: 36, shares: 100000, otherLoans: 50000 });
+  assert.equal(result.sharesStatus, 'pass');
+  assert.equal(result.shares.withinLimit, true);
+  close(result.shares.boost, 0);
+  close(result.shares.maxWithoutBoost, 250000);
+  close(result.netTakeHome, result.loan.payout);
+});
+
+test('a boost buys only the missing shares', () => {
+  const result = run({ amount: 300000, months: 36, shares: 80000, otherLoans: 30000 });
+  // (300,000 + 30,000) ÷ 3 = 110,000 needed, 80,000 held.
+  close(result.shares.shortfall, 30000);
+  close(result.shares.boost, 33000);
+  close(result.netTakeHome, 288388.5 - 33000);
+});
+
+test('a boost larger than the pay-out fails', () => {
+  const result = run({ amount: 30000, months: 12, shares: 0, otherLoans: 300000 });
+  assert.equal(result.sharesStatus, 'fail');
+  assert.equal(result.verdict.tone, 'fail');
+  assert.ok(result.netTakeHome < 0);
+});
+
+test('a top-up charges interest on the new loan and fees on the amount added', () => {
+  const result = run({ product: 'topup', amount: 120000, months: 36, oldBalance: 65208 });
+  const { loan } = result;
+  close(loan.added, 54792, 'difference');
+  close(loan.interest, 120000 * 0.01125 * 37 / 2, 'interest on the whole new loan');
+  close(loan.insurance, 54792 * (5.03 * 36 + 21.15) / 6000, 'insurance on the amount added');
+  close(loan.processingFee, 54792 * 0.005, 'fee on the amount added');
+  close(loan.payout, 54792 - loan.insurance - loan.processingFee);
+});
+
+test('a top-up must be more than the balance it clears', () => {
+  const result = run({ product: 'topup', amount: 60000, months: 12, oldBalance: 65208 });
+  assert.match(result.errors.oldBalance, /more than the balance/);
+  assert.equal(result.loan, null);
+  assert.match(run({ product: 'topup', amount: 60000, months: 12 }).errors.oldBalance, /Enter the balance/);
+});
+
+test('a top-up counts the new loan, not the old balance, against shares', () => {
+  const result = run({ product: 'topup', amount: 120000, months: 36, oldBalance: 65208, shares: 40000, otherLoans: 0 });
+  close(result.shares.newTotal, 120000);
+  assert.equal(result.sharesStatus, 'pass');
+});
+
+test('product loans are 15% a year straight line and skip the shares check', () => {
+  const result = run({ product: 'product', amount: 100000, months: 12, shares: 0, otherLoans: 900000 });
+  close(result.loan.interest, 15000);
+  close(result.loan.monthly, 115000 / 12);
+  assert.equal(result.sharesStatus, 'skipped');
+  assert.equal(result.shares, null);
+  assert.equal(describeRate(productById('product')), '15% a year (1.25% a month), straight line');
+});
+
+test('a salary advance charges 10% once, whatever the months', () => {
+  close(run({ product: 'advance', amount: 20000, months: 1 }).loan.interest, 2000);
+  close(run({ product: 'advance', amount: 20000, months: 3 }).loan.interest, 2000);
+  assert.equal(run({ product: 'advance', amount: 20000, months: 1, shares: 0 }).sharesStatus, 'skipped');
+});
+
+test('the 1/3 rule: variance, within variance and loan serviceable', () => {
+  const result = run({ amount: 300000, months: 36, basic: 60000, netPay: 35000 });
+  const { payslip } = result;
+  close(payslip.third, 20000);
+  close(payslip.variance, 15000);
+  assert.equal(payslip.within, true);
+  close(payslip.netPayAfter, 35000 - 10067.708333333334);
+  const normal = productById('normal');
+  assert.ok(monthlyDeduction(normal, payslip.serviceable, 36) <= 15000);
+  assert.ok(monthlyDeduction(normal, payslip.serviceable + 1, 36) > 15000);
+});
+
+test('a loan over the 1/3 rule fails and says what fits', () => {
+  const result = run({ amount: 300000, months: 36, basic: 60000, netPay: 28000, shares: 100000 });
+  assert.equal(result.payslipStatus, 'fail');
+  assert.equal(result.verdict.tone, 'fail');
+  assert.match(result.verdict.text, /below 1\/3 of basic/);
+  assert.match(result.verdict.text, new RegExp(money(result.payslip.serviceable, 0)));
+});
+
+test('a top-up adds the old deduction back before the 1/3 rule', () => {
+  const base = { product: 'topup', amount: 120000, months: 36, oldBalance: 65208, basic: 45000, netPay: 18000 };
+  const without = run(base);
+  const withOld = run({ ...base, oldDeduction: 4000 });
+  close(without.payslip.variance, 3000);
+  close(withOld.payslip.variance, 7000);
+  assert.equal(without.payslip.within, false);
+  assert.equal(withOld.payslip.within, true);
+});
+
+test('the verdict asks for what is missing', () => {
+  assert.equal(run({}).verdict.tone, 'empty');
+  assert.equal(run({ amount: 100000, months: 12 }).verdict.tone, 'incomplete');
+  assert.equal(run({ amount: 100000, months: 12, shares: 50000 }).verdict.title, 'Payslip not checked yet');
+  assert.equal(run({ amount: 100000, months: 12, basic: 50000, netPay: 40000 }).verdict.title, 'Shares not checked yet');
+  assert.equal(run({ amount: 100000, months: 12, shares: 50000, basic: 50000, netPay: 40000 }).verdict.tone, 'ok');
+});
+
+test('typed amounts are read the way people write them', () => {
+  assert.equal(parseAmount('150,000'), 150000);
+  assert.equal(parseAmount(' KSh 1,500.50 '), 1500.5);
+  assert.equal(parseAmount('ksh150000'), 150000);
+  assert.equal(parseAmount(''), null);
+  assert.equal(parseAmount('   '), null);
+  assert.ok(Number.isNaN(parseAmount('12a')));
+  assert.ok(Number.isNaN(parseAmount('1.2.3')));
+  assert.equal(parseAmount('-5'), -5);
+});
+
+test('bad input is named, not calculated', () => {
+  assert.match(run({ amount: NaN, months: 12 }).errors.amount, /digits only/);
+  assert.match(run({ amount: 0, months: 12 }).errors.amount, /more than 0/);
+  assert.match(run({ amount: 1000, months: 0 }).errors.months, /whole months/);
+  assert.match(run({ amount: 1000, months: 1.5 }).errors.months, /whole months/);
+  assert.match(run({ amount: 1000, months: 121 }).errors.months, /whole months/);
+  assert.match(run({ amount: 1000, months: 12, shares: -1 }).errors.shares, /0 or more/);
+  assert.match(run({ amount: 1000, months: 12, basic: 0 }).errors.basic, /above 0/);
+  assert.equal(run({ amount: NaN, months: 12 }).loan, null);
+});
+
+test('the schedule repays the loan in equal deductions', () => {
+  const { loan } = run({ amount: 150000, months: 18 });
+  const rows = schedule(loan);
+  assert.equal(rows.length, 18);
+  close(rows.reduce((sum, row) => sum + row.deduction, 0), loan.total);
+  close(rows.reduce((sum, row) => sum + row.interest, 0), loan.interest);
+  assert.equal(rows.at(-1).balance, 0);
+});
+
+test('largest loan for no room is nothing', () => {
+  assert.equal(largestLoanFor(productById('normal'), -500, 12), 0);
+  assert.equal(largestLoanFor(productById('normal'), 0, 12), 0);
+});
+
+test('money is written in shillings with a real minus sign', () => {
+  assert.equal(money(10067.708333), 'KSh 10,067.71');
+  assert.equal(money(-1500), '−KSh 1,500.00');
+  assert.equal(money(446973.6, 0), 'KSh 446,974');
+  assert.equal(money(-0.001), 'KSh 0.00');
+});
+
+test('every product has a known interest method and a default period', () => {
+  for (const product of PRODUCTS) {
+    assert.ok(describeRate(product));
+    assert.ok(Number.isInteger(product.defaultMonths) && product.defaultMonths >= 1);
+  }
+});

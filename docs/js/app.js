@@ -5,7 +5,6 @@ import {
   calculate,
   describeRate,
   figure,
-  flatMonthlyRate,
   money,
   monthsText,
   parseAmount,
@@ -67,36 +66,6 @@ function buildProducts() {
   }
 }
 
-function joinNames(names) {
-  return names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0];
-}
-
-function buildHow() {
-  const items = [];
-  const groups = new Map();
-  for (const product of PRODUCTS) {
-    const key = describeRate(product);
-    if (!groups.has(key)) groups.set(key, []);
-    groups.get(key).push(product);
-  }
-  for (const [rate, products] of groups) {
-    const first = products[0];
-    let how;
-    if (first.method === 'reducing') {
-      how = `For the whole loan the interest comes to amount × ${percent(first.yearlyRate / 12)} × (months + 1) ÷ 2. It is spread evenly, so the deduction is the same every month.`;
-    } else {
-      how = `Interest is amount × ${percent(flatMonthlyRate(first))} × months.`;
-    }
-    items.push(`${joinNames(products.map((p) => p.name))}: ${rate}. ${how}`);
-  }
-  const { perMonth, fixed, divisor } = RULES.insurance;
-  const skipped = PRODUCTS.filter((p) => !p.checksShares).map((p) => `${p.name.toLowerCase()}s`);
-  items.push(`Insurance is amount × (${perMonth} × months + ${fixed}) ÷ ${plain.format(divisor)}, and the processing fee is ${percent(RULES.processingFeeRate)} of the amount. Both come off what you receive. For a top-up they are charged only on the amount added to the old balance.`);
-  items.push(`${RULES.sharesMultiplier} × shares: all your loans together, this one included, may be up to ${RULES.sharesMultiplier} times your shares. When shares fall short, a share boost buys the missing shares out of the loan, with ${percent(RULES.boostInterestRate)} interest, together with any share capital still owed.${skipped.length ? ` ${joinNames(skipped).replace(/^./, (c) => c.toUpperCase())} don't depend on shares.` : ''}`);
-  items.push('1/3 rule: after this loan\'s deduction, net pay must stay above 1/3 of basic salary. The room left, net pay − 1/3 of basic, is the variance. The loan serviceable is the largest loan whose deduction fits in it. For a top-up, the old loan\'s deduction is added back, because the top-up replaces it.');
-  $('how-list').replaceChildren(...items.map((item) => el('li', '', ...rich(item))));
-}
-
 /* ---------- reading and checking the form ---------- */
 
 function readInput() {
@@ -139,17 +108,25 @@ function updateForm(result) {
 
 const BLANK = '—';
 
-/** rows: [label, value, options] — value null shows a blank line, as on the paper form. */
+/** rows: [label, value, options] — a null value shows a dash until there is a figure. */
 function fillLines(id, rows) {
   const lines = rows.filter(Boolean).map(([label, value, options = {}]) => {
-    const line = el('div', options.total ? 'line total' : 'line');
-    const dd = el('dd', '', value ?? BLANK);
-    if (value == null) dd.classList.add('blank-value');
-    if (options.tone) dd.dataset.tone = options.tone;
-    line.append(el('dt', '', el('span', 'label', ...rich(label))), dd);
-    return line;
+    const row = el('tr', options.total ? 'total' : options.key ? 'key' : '');
+    const th = el('th', '', ...rich(label));
+    th.scope = 'row';
+    const td = el('td', value == null ? 'blank-value' : '', value ?? BLANK);
+    if (options.tone) td.dataset.tone = options.tone;
+    row.append(th, td);
+    return row;
   });
   $(id).replaceChildren(...lines);
+}
+
+/** A figure in the tables: shillings without "KSh" (the headline figures carry it), a real minus sign for amounts taken off. */
+function amt(amount, decimals = 2) {
+  const value = Math.abs(amount) < 0.005 ? 0 : amount;
+  const digits = decimals === 0 ? plain.format(Math.round(Math.abs(value))) : figure(Math.abs(value));
+  return `${value < 0 ? '−' : ''}${digits}`;
 }
 
 function setNote(id, text) {
@@ -168,25 +145,25 @@ function renderSheet(result) {
   $('verdict-title').textContent = verdict.title;
   $('verdict-text').replaceChildren(...rich(verdict.text));
 
-  $('v-monthly').textContent = has ? money(loan.monthly) : BLANK;
-  $('v-monthly').classList.toggle('blank-value', !has);
-  $('v-monthly-for').textContent = has ? `every month for ${monthsText(loan.months)}` : 'every month';
+  fillLines('lines-monthly', [
+    [has ? `For ${monthsText(loan.months)}` : 'Every month', has ? money(loan.monthly) : null, { key: true }],
+  ]);
 
   fillLines('lines-repay', [
-    ['Principal each month', has ? money(loan.monthlyPrincipal) : null],
-    ['Interest each month', has ? money(loan.monthlyInterest) : null],
-    ['Interest in total', has ? money(loan.interest) : null],
-    ['Total to repay', has ? money(loan.total) : null],
+    ['Principal each month', has ? amt(loan.monthlyPrincipal) : null],
+    ['Interest each month', has ? amt(loan.monthlyInterest) : null],
+    ['Interest in total', has ? amt(loan.interest) : null],
+    ['Total to repay', has ? amt(loan.total) : null],
   ]);
 
   const boost = shares && shares.boost > 0.005 ? shares.boost : 0;
   fillLines('lines-payout', [
-    [product.topUp ? 'New loan' : 'Amount', has ? money(loan.amount) : null],
-    product.topUp && ['Clears the old balance', has ? money(-loan.oldBalance) : null],
-    product.topUp && ['Amount added', has ? money(loan.added) : null],
-    [`Insurance`, has ? money(-loan.insurance) : null],
-    [`Processing fee (${percent(RULES.processingFeeRate)})`, has ? money(-loan.processingFee) : null],
-    boost && ['Share boost', money(-boost)],
+    [product.topUp ? 'New loan' : 'Amount', has ? amt(loan.amount) : null],
+    product.topUp && ['Clears the old balance', has ? amt(-loan.oldBalance) : null],
+    product.topUp && ['Amount added', has ? amt(loan.added) : null],
+    [`Insurance`, has ? amt(-loan.insurance) : null],
+    [`Processing fee (${percent(RULES.processingFeeRate)})`, has ? amt(-loan.processingFee) : null],
+    boost && ['Share boost', amt(-boost)],
     ['You receive', has ? money(result.netTakeHome) : null, { total: true, tone: has && result.netTakeHome < 0 ? 'fail' : undefined }],
   ]);
 
@@ -197,32 +174,32 @@ function renderSheet(result) {
     setNote('note-shares', has && !shares ? 'Enter your shares to check this rule.' : '');
     const s = shares;
     fillLines('lines-shares', [
-      ['Shares', s ? money(s.shares) : null],
-      [`Shares × ${RULES.sharesMultiplier}`, s ? money(s.limit) : null],
-      ['Loans outstanding', s ? money(s.others) : null],
-      [product.topUp ? 'New loan requested' : 'Amount requested', has ? money(loan.amount) : null],
-      ['New total', s ? money(s.newTotal) : null],
-      s && s.shortfall > 0.005 && ['Shares short by', money(s.shortfall)],
-      s && s.capitalOwed > 0.005 && ['Share capital owed', money(s.capitalOwed)],
-      s && boost && [`Boost interest (${percent(RULES.boostInterestRate)})`, money(s.boostInterest)],
+      ['Shares', s ? amt(s.shares) : null],
+      [`Shares × ${RULES.sharesMultiplier}`, s ? amt(s.limit) : null],
+      ['Loans outstanding', s ? amt(s.others) : null],
+      [product.topUp ? 'New loan requested' : 'Amount requested', has ? amt(loan.amount) : null],
+      ['New total', s ? amt(s.newTotal) : null],
+      s && s.shortfall > 0.005 && ['Shares short by', amt(s.shortfall)],
+      s && s.capitalOwed > 0.005 && ['Share capital owed', amt(s.capitalOwed)],
+      s && boost && [`Boost interest (${percent(RULES.boostInterestRate)})`, amt(s.boostInterest)],
       s && boost
-        ? ['Share boost', money(s.boost), { tone: result.sharesStatus === 'fail' ? 'fail' : 'boost' }]
+        ? ['Share boost', amt(s.boost), { tone: result.sharesStatus === 'fail' ? 'fail' : 'boost' }]
         : [`Within ${RULES.sharesMultiplier} × shares`, s ? 'Yes' : null, { tone: s ? 'ok' : undefined }],
-      [product.topUp ? 'Largest new loan without a boost' : 'Largest loan without a boost', s ? money(s.maxWithoutBoost) : null],
+      [product.topUp ? 'Largest new loan without a boost' : 'Largest loan without a boost', s ? amt(s.maxWithoutBoost) : null],
     ]);
   }
 
   setNote('note-payslip', has && !payslip ? 'Enter basic salary and net pay to check this rule.' : '');
   const p = payslip;
   fillLines('lines-payslip', [
-    ['Basic salary', p ? money(p.basic) : null],
-    ['1/3 of basic', p ? money(p.third) : null],
-    ['Net pay now', p ? money(p.netPay) : null],
-    p && p.freed > 0.005 && ['Old deduction that stops', money(p.freed)],
-    ['Variance (net pay − 1/3 basic)', p ? money(p.variance) : null, { tone: p && p.variance < 0 ? 'fail' : undefined }],
-    ['This loan\'s deduction', has ? money(loan.monthly) : null],
+    ['Basic salary', p ? amt(p.basic) : null],
+    ['1/3 of basic', p ? amt(p.third) : null],
+    ['Net pay now', p ? amt(p.netPay) : null],
+    p && p.freed > 0.005 && ['Old deduction that stops', amt(p.freed)],
+    ['Variance (net pay − 1/3 basic)', p ? amt(p.variance) : null, { tone: p && p.variance < 0 ? 'fail' : undefined }],
+    ['This loan\'s deduction', has ? amt(loan.monthly) : null],
     ['Loan within variance', p ? (p.within ? 'Yes' : 'No') : null, { tone: p ? (p.within ? 'ok' : 'fail') : undefined }],
-    [has ? `Loan serviceable over ${monthsText(loan.months)}` : 'Loan serviceable', p ? money(p.serviceable, 0) : null],
+    [has ? `Loan serviceable over ${monthsText(loan.months)}` : 'Loan serviceable', p ? amt(p.serviceable, 0) : null],
   ]);
 
   renderSchedule(result);
@@ -346,7 +323,6 @@ function clearAll() {
 /* ---------- start ---------- */
 
 buildProducts();
-buildHow();
 if (!loadFromLink() || !monthsEdited) {
   form.elements.months.value = productById(form.elements.product.value).defaultMonths;
 }

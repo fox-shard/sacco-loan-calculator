@@ -33,7 +33,7 @@ Each is one line in [`docs/js/rates.js`](docs/js/rates.js) or [`docs/js/calc.js`
 
 ## Changing a rate
 
-Every rate and rule is in [`docs/js/rates.js`](docs/js/rates.js). The page, the print-out and the "How the figures are worked out" notes all read from it. Run the tests after a change.
+Every rate and rule is in [`docs/js/rates.js`](docs/js/rates.js). The page and the print-out both read from it. Run the tests after a change.
 
 ## Working on it
 
@@ -42,7 +42,7 @@ npm start   # serves docs/ at http://localhost:8080
 npm test    # Node's built-in test runner, no packages to install
 ```
 
-Plain HTML, CSS and JavaScript modules, no build step. The font is Public Sans, served from this site ([SIL Open Font License](docs/fonts/OFL.txt)).
+Plain HTML, CSS and JavaScript modules, no build step. The fonts are Roboto Condensed for headings and Public Sans for text, both served from this site under the SIL Open Font License ([Roboto Condensed](docs/fonts/OFL-RobotoCondensed.txt), [Public Sans](docs/fonts/OFL-PublicSans.txt)).
 
 ## Publishing
 

@@ -334,7 +334,7 @@ function renderSchedule(result) {
   if (!loan) {
     $('schedule-summary').textContent = '';
     const cell = el('td', 'schedule-empty', 'Enter the amount and the months first.');
-    cell.colSpan = 5;
+    cell.colSpan = 6;
     $('schedule-body').replaceChildren(el('tr', '', cell));
     $('schedule-foot').replaceChildren();
     return;
@@ -346,13 +346,15 @@ function renderSchedule(result) {
     el('td', '', figure(row.principal)),
     el('td', '', figure(row.interest)),
     el('td', '', figure(row.deduction)),
-    el('td', '', figure(row.balance)))));
+    el('td', '', figure(row.principalBalance)),
+    el('td', '', figure(row.totalBalance)))));
   const label = el('th', '', 'Total');
   label.scope = 'row';
   $('schedule-foot').replaceChildren(el('tr', '', label,
     el('td', '', figure(loan.amount)),
     el('td', '', figure(loan.interest)),
     el('td', '', figure(loan.total)),
+    el('td', '', ''),
     el('td', '', '')));
 }
 

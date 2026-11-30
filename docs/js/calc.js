@@ -325,17 +325,21 @@ export function calculate(input) {
   return result;
 }
 
-/** Month-by-month rows: the same deduction every month, principal balance after each one. */
+/**
+ * Month-by-month rows: the same deduction every month and, after each one, two balances:
+ * the principal still owed, and the total still owed (principal and interest together).
+ */
 export function schedule(loan) {
+  const settled = (value) => (Math.abs(value) < EPS ? 0 : value);
   const rows = [];
   for (let month = 1; month <= loan.months; month += 1) {
-    const balance = loan.amount - loan.monthlyPrincipal * month;
     rows.push({
       month,
       principal: loan.monthlyPrincipal,
       interest: loan.monthlyInterest,
       deduction: loan.monthly,
-      balance: Math.abs(balance) < EPS ? 0 : balance,
+      principalBalance: settled(loan.amount - loan.monthlyPrincipal * month),
+      totalBalance: settled(loan.total - loan.monthly * month),
     });
   }
   return rows;

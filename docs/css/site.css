@@ -1024,6 +1024,8 @@ legend.bar {
 .schedule-table thead th {
   position: sticky;
   top: 0;
+  vertical-align: bottom;
+  white-space: normal; /* two-word headings may wrap on a phone */
   background: var(--green-head);
   color: #fff;
   font-weight: 700;
@@ -1053,7 +1055,7 @@ legend.bar {
 
 .btn:disabled { opacity: 0.5; cursor: not-allowed; }
 
-/* On a phone the window takes the whole screen, so all five columns fit */
+/* On a phone the window takes the whole screen */
 @media (max-width: 30rem) {
   .schedule-dialog {
     width: 100vw;
@@ -1073,7 +1075,7 @@ legend.bar {
 }
 
 /* Principal and interest are the same every month (the summary line gives them),
-   so a narrow window shows month, deduction and balance only */
+   so a narrow window shows month, deduction and the two balances only */
 @container schedule (max-width: 30rem) {
   .schedule-table th:nth-child(2),
   .schedule-table td:nth-child(2),

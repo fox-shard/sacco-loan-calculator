@@ -273,7 +273,12 @@ test('the schedule repays the loan in equal deductions', () => {
   assert.equal(rows.length, 18);
   close(rows.reduce((sum, row) => sum + row.deduction, 0), loan.total);
   close(rows.reduce((sum, row) => sum + row.interest, 0), loan.interest);
-  assert.equal(rows.at(-1).balance, 0);
+  // Two balances after each month: the principal still owed, and the total still owed with interest.
+  close(rows[0].principalBalance, loan.amount - loan.monthlyPrincipal, 'principal balance, month 1');
+  close(rows[0].totalBalance, loan.total - loan.monthly, 'total balance, month 1');
+  rows.forEach((row) => close(row.totalBalance - row.principalBalance, loan.interest - loan.monthlyInterest * row.month, `interest still owed, month ${row.month}`));
+  assert.equal(rows.at(-1).principalBalance, 0);
+  assert.equal(rows.at(-1).totalBalance, 0);
 });
 
 test('largest loan for no room is nothing', () => {
